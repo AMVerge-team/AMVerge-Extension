@@ -33,6 +33,7 @@
       dbg('info', 'App', 'Initializing AMVerge...');
 
       this.loadSettings();
+      this.applyHostBranding();
       this.initModules();
       window.SettingsPanel.populate(this.settings);
       this.bindEvents();
@@ -70,6 +71,49 @@
       window.UpdateCheck.run();
 
       dbg('info', 'App', 'AMVerge ready');
+    },
+
+    isPremiereHost: function () {
+      try {
+        if (window.csInterface && window.csInterface.getHostEnvironment) {
+          var env = window.csInterface.getHostEnvironment();
+          if (env && env.appId === 'PPRO') return true;
+        }
+        if (window.__adobe_cep__ && window.__adobe_cep__.getHostEnvironment) {
+          var raw = JSON.parse(window.__adobe_cep__.getHostEnvironment() || '{}');
+          if (raw && raw.appId === 'PPRO') return true;
+        }
+      } catch (e) {}
+      return false;
+    },
+
+    getHostDisplayName: function () {
+      return this.isPremiereHost() ? 'Premiere Pro' : 'After Effects';
+    },
+
+    getHostShortName: function () {
+      return this.isPremiereHost() ? 'Pr' : 'AE';
+    },
+
+    applyHostBranding: function () {
+      if (!this.isPremiereHost()) return;
+      var setupRoot = document.getElementById('setup-gate');
+      if (setupRoot) {
+        var nodes = setupRoot.querySelectorAll('p');
+        for (var i = 0; i < nodes.length; i++) {
+          nodes[i].textContent = nodes[i].textContent.replace(/After Effects/g, 'Premiere Pro');
+        }
+      }
+      var pillLocal = document.getElementById('sourcePillLocal');
+      if (pillLocal) {
+        pillLocal.title = 'Detect scenes directly in Premiere Pro';
+        var span = pillLocal.querySelector('span');
+        if (span) span.textContent = 'Pr Local';
+      }
+      var importBtn = document.getElementById('importToAeBtn');
+      if (importBtn) {
+        importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> Import Selected to Pr';
+      }
     },
 
     initModules: function () {
@@ -341,17 +385,21 @@
       var btn = document.getElementById('detectActiveLayerBtn');
       var label = document.getElementById('detectLayerLabel');
       var layer = this._selectedLayerInfo;
+      var isPpro = this.isPremiereHost();
+      var itemWord = isPpro ? 'Clip' : 'Layer';
+      var itemWordLower = isPpro ? 'clip' : 'layer';
       // a timeline layer only: host.jsx also reports project-panel or viewer footage, which carries no layer index
       var ready = Boolean(layer && layer.ok && layer.filePath && layer.layerIndex);
       var name = ready ? (layer.layerName || layer.name || 'Footage') : '';
-      var number = ready ? ' #' + layer.layerIndex : '';
+      var number = ready ? (isPpro ? ': ' + name : ' #' + layer.layerIndex) : '';
 
       if (btn) {
         btn.disabled = !ready;
         // the full layer name is on hover, since the button only shows its number
-        btn.title = ready ? 'Detect scenes in ' + name : 'Select a video layer in After Effects';
+        var hostName = this.getHostDisplayName();
+        btn.title = ready ? 'Detect scenes in ' + name : 'Select a video ' + itemWordLower + ' in ' + hostName;
       }
-      if (label) label.textContent = ready ? 'Detect Selected Layer' + number : 'Select a layer to detect its scenes';
+      if (label) label.textContent = ready ? 'Detect Selected ' + itemWord + number : 'Select a ' + itemWordLower + ' to detect its scenes';
     },
 
     startImportFromActiveLayer: function () {
@@ -359,7 +407,9 @@
       if (layer && layer.ok && layer.filePath && layer.layerIndex) {
         this.runDetection(layer.filePath);
       } else {
-        window.showToast('Select a video layer in After Effects first', 'warn');
+        var hostName = this.getHostDisplayName();
+        var itemWordLower = this.isPremiereHost() ? 'clip' : 'layer';
+        window.showToast('Select a video ' + itemWordLower + ' in ' + hostName + ' first', 'warn');
       }
     },
 
@@ -698,7 +748,7 @@
 
       function importNext(i) {
         if (i >= selected.length) {
-          window.showToast('Imported ' + total + ' scene' + (total !== 1 ? 's' : '') + ' to AE', 'success');
+          window.showToast('Imported ' + total + ' scene' + (total !== 1 ? 's' : '') + ' to ' + s.getHostShortName(), 'success');
           s.switchTab('home');
           return;
         }
@@ -801,7 +851,7 @@
       if (gradient) this.settings.backgroundGradient = gradient;
       document.documentElement.style.setProperty('--accent', color);
       var rgb = this._hexToRgb(color);
-      document.documentElement.style.setProperty('--accent-rgb', rgb.r + ' ' + rgb.g + ' ' + rgb.b);
+      document.documentElement.style.setProperty('--accent-rgb', rgb.r + ', ' + rgb.g + ', ' + rgb.b);
       if (this.settings.backgroundGradient) {
         document.documentElement.style.setProperty('--bg-accent', this.settings.backgroundGradient);
       }
