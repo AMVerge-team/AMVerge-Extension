@@ -432,7 +432,7 @@
       var outputDir = this.settings.outputDir;
       if (window.FileSystem && window.FileSystem.path && window.FileSystem.os) {
         var base = outputDir || window.FileSystem.path.join(window.FileSystem.getTempDir(), 'AMVerge');
-        outputDir = window.FileSystem.path.join(base, window.FileSystem.getFileNameWithoutExtension(videoPath));
+        outputDir = window.FileSystem.path.join(base, window.FileSystem.getEpisodeFolderName(videoPath));
       }
       // kept so deleting this run from history can close the open episode
       this._currentOutputDir = outputDir;
