@@ -6,6 +6,8 @@
   var ToolsPanel = {
     _mode: 'depth',
     _inputPath: '',
+    _selectedLayer: null,
+    _tempRenderPath: '',
     _lastOutput: '',
     _packStatus: { depth: null, upscale: null },
 
@@ -141,16 +143,25 @@
       this.installPack(this._mode);
     },
 
-    setInputPath: function (filePath) {
+    setInputPath: function (filePath, layerMeta) {
       this._inputPath = filePath || '';
+      this._selectedLayer = layerMeta || null;
       var el = document.getElementById('toolsInputPath');
-      if (el) el.value = this._inputPath;
+      if (el) {
+        el.value = this._inputPath || (this._selectedLayer ? ('[AE Layer] ' + this._selectedLayer.name) : '');
+      }
+      var aeRow = document.getElementById('toolsRenderFromAeRow');
+      if (aeRow) {
+        var hostId = window.App && window.App.csInterface && window.App.csInterface.hostEnvironment
+          ? window.App.csInterface.hostEnvironment.appId : '';
+        aeRow.style.display = (this._selectedLayer && hostId !== 'PPRO') ? '' : 'none';
+      }
     },
 
     browseInput: function () {
       if (!window.FileSystem || !window.FileSystem.chooseFile) return;
       var picked = window.FileSystem.chooseFile('Select video for AI Tools');
-      if (picked) this.setInputPath(picked);
+      if (picked) this.setInputPath(picked, null);
     },
 
     useSelectedLayer: function () {
@@ -163,10 +174,16 @@
         try {
           var info = JSON.parse(res || '{}');
           var fp = info && (info.filePath || info.path);
-          if (fp) {
-            s.setInputPath(fp);
-            if (info.sourceType === 'precomp_source' && window.App && window.App.showToast) {
-              window.App.showToast('Using source footage inside pre-comp: ' + (info.name || ''), 'info');
+          var hasAeLayer = !!(info && info.ok && info.layerIndex);
+          if (fp || hasAeLayer) {
+            var meta = hasAeLayer ? {
+              index: info.layerIndex,
+              name: info.layerName || info.name || 'Layer',
+              isPrecomp: info.sourceType === 'precomp' || info.sourceType === 'precomp_source' || info.sourceType === 'precomp_proxy'
+            } : null;
+            s.setInputPath(fp || '', meta);
+            if (!fp && hasAeLayer && window.App && window.App.showToast) {
+              window.App.showToast('Pre-comp selected: will render via AE Render Queue', 'info');
             }
           } else if (window.App && window.App.showToast) {
             window.App.showToast(info.sourceNote || info.message || info.error || 'No video layer selected', 'warn');
@@ -177,33 +194,102 @@
       });
     },
 
+    _shouldRenderFromAe: function () {
+      if (!this._selectedLayer || !window.App || !window.App.csInterface) return false;
+      var hostId = window.App.csInterface.hostEnvironment && window.App.csInterface.hostEnvironment.appId;
+      if (hostId === 'PPRO') return false;
+      var chk = document.getElementById('toolsRenderFromAe');
+      return !chk || !!chk.checked;
+    },
+
     run: function () {
-      if (!this._inputPath) {
-        if (window.App && window.App.showToast) window.App.showToast('Select an input video first', 'warn');
+      if (!this._inputPath && !this._selectedLayer) {
+        if (window.App && window.App.showToast) window.App.showToast('Select a layer or input video first', 'warn');
         return;
       }
-      if (!window.FileSystem || !window.FileSystem.fileExists(this._inputPath)) {
+      if (!this._shouldRenderFromAe() && (!this._inputPath || !window.FileSystem || !window.FileSystem.fileExists(this._inputPath))) {
         if (window.App && window.App.showToast) window.App.showToast('Input file not found on disk', 'error');
         return;
       }
       var s = this;
       this.refreshPackStatus();
       if (!this._packStatus[this._mode]) {
-        this.installPack(this._mode, function () { s._startRun(); });
+        this.installPack(this._mode, function () { s._prepareAndRun(); });
         return;
       }
-      this._startRun();
+      this._prepareAndRun();
     },
 
-    _startRun: function () {
+    _prepareAndRun: function () {
+      var s = this;
+      this._lastOutput = '';
+      this._cleanupTempRender();
+
+      if (!this._shouldRenderFromAe()) {
+        this._startRun(this._inputPath, false);
+        return;
+      }
+
+      var fs = window.FileSystem;
+      var tempDir = fs && fs.path && fs.getTempDir ? fs.path.join(fs.getTempDir(), 'AMVerge', 'ae_renders') : '';
+      if (!tempDir) {
+        this._startRun(this._inputPath, false);
+        return;
+      }
+      if (fs.createFolder) fs.createFolder(tempDir);
+
+      this._setRunningUI(true);
+      this._setProgress(5, 'Rendering layer from After Effects...');
+
+      var escapedDir = tempDir.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      var escapedName = String(this._selectedLayer.name || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      var idx = parseInt(this._selectedLayer.index, 10) || 0;
+      var script = 'renderSelectedLayerForTool("' + escapedDir + '", "' + escapedName + '", ' + idx + ')';
+
+      window.App.csInterface.evalScript(script, function (res) {
+        try {
+          var parsed = JSON.parse(res || '{}');
+          if (parsed && parsed.ok && parsed.filePath) {
+            s._tempRenderPath = parsed.isTemp ? parsed.filePath : '';
+            s._startRun(parsed.filePath, true);
+            return;
+          }
+          var errMsg = (parsed && parsed.message) || 'AE render failed';
+          if (s._inputPath && fs.fileExists(s._inputPath)) {
+            if (window.App && window.App.showToast) window.App.showToast(errMsg + ' - falling back to raw file', 'warn');
+            s._startRun(s._inputPath, false);
+          } else {
+            s._setRunningUI(false);
+            s._setProgress(0, errMsg);
+            if (window.App && window.App.showToast) window.App.showToast(errMsg, 'error');
+          }
+        } catch (e) {
+          s._setRunningUI(false);
+          s._setProgress(0, 'AE render failed');
+          if (window.App && window.App.showToast) window.App.showToast('AE render failed', 'error');
+        }
+      });
+    },
+
+    _cleanupTempRender: function () {
+      if (this._tempRenderPath && window.FileSystem && window.FileSystem.deleteFile) {
+        window.FileSystem.deleteFile(this._tempRenderPath);
+      }
+      this._tempRenderPath = '';
+    },
+
+    _startRun: function (sourcePath, isTempRender) {
       var s = this;
       var suffix = this._mode === 'depth' ? '_depth' : '_upscaled';
       var outDir = (window.App && window.App.settings && window.App.settings.outputDir) || '';
-      var outputPath = window.AiToolsHandler.uniqueOutputPath(this._inputPath, suffix, outDir);
+      if (!outDir && isTempRender && this._inputPath && window.FileSystem && window.FileSystem.path) {
+        outDir = window.FileSystem.path.dirname(this._inputPath);
+      }
+      var nameBasis = this._inputPath || sourcePath;
+      var outputPath = window.AiToolsHandler.uniqueOutputPath(nameBasis, suffix, outDir);
 
-      this._lastOutput = '';
       this._setRunningUI(true);
-      this._setProgress(0, 'Starting ' + (this._mode === 'depth' ? 'Depth Map' : 'Upscale') + '...');
+      this._setProgress(10, 'Starting ' + (this._mode === 'depth' ? 'Depth Map' : 'Upscale') + '...');
 
       var callbacks = {
         onProgress: function (pct, msg) {
@@ -218,6 +304,7 @@
           }
         },
         onComplete: function (savedPath) {
+          s._cleanupTempRender();
           s._setRunningUI(false);
           s._setProgress(100, 'Complete');
           s._lastOutput = savedPath;
@@ -228,10 +315,12 @@
           if (window.App && window.App.showToast) window.App.showToast('Saved: ' + window.FileSystem.getFileName(savedPath), 'success');
         },
         onCancel: function () {
+          s._cleanupTempRender();
           s._setRunningUI(false);
           s._setProgress(0, 'Cancelled');
         },
         onError: function (err) {
+          s._cleanupTempRender();
           s._setRunningUI(false);
           s._setProgress(0, err || 'Failed');
           if (window.App && window.App.showToast) window.App.showToast(err || 'AI tool failed', 'error');
@@ -239,13 +328,13 @@
       };
 
       if (this._mode === 'depth') {
-        window.AiToolsHandler.runDepthMap(this._inputPath, outputPath, {
+        window.AiToolsHandler.runDepthMap(sourcePath, outputPath, {
           encoder: this._getVal('toolsDepthEncoder', 'vitl'),
           colormap: this._getVal('toolsDepthColormap', 'inferno'),
           grayscale: !!(document.getElementById('toolsDepthGrayscale') && document.getElementById('toolsDepthGrayscale').checked)
         }, callbacks);
       } else {
-        window.AiToolsHandler.runUpscale(this._inputPath, outputPath, {
+        window.AiToolsHandler.runUpscale(sourcePath, outputPath, {
           model: this._getVal('toolsUpscaleModel', 'fallin_soft'),
           scale: 2,
           preset: this._getVal('toolsUpscalePreset', 'high')
@@ -280,12 +369,11 @@
     importResult: function () {
       if (!this._lastOutput || !window.App || !window.App.csInterface) return;
       var escaped = this._lastOutput.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-      var prefix = (window.App.settings && window.App.settings.layerPrefix) || 'AMVerge_';
-      var autoScale = window.App.settings ? !!window.App.settings.autoScale : true;
       var hostId = window.App.csInterface.hostEnvironment && window.App.csInterface.hostEnvironment.appId;
+      var targetIdx = (this._selectedLayer && this._selectedLayer.index) ? parseInt(this._selectedLayer.index, 10) : 0;
       var fn = hostId === 'PPRO'
         ? 'importClipToPremiere("' + escaped + '")'
-        : 'importClipToAE("' + escaped + '", "' + prefix.replace(/"/g, '\\"') + '", ' + autoScale + ')';
+        : 'importToolOutputToAE("' + escaped + '", ' + targetIdx + ', false)';
       window.App.csInterface.evalScript(fn, function () {
         if (window.App && window.App.showToast) window.App.showToast('Imported into project', 'success');
       });

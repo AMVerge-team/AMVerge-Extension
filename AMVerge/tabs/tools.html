@@ -33,6 +33,13 @@
           <svg class="icon"><use href="#icon-folder"/></svg>
         </button>
       </div>
+      <div class="tools-checkbox-row" id="toolsRenderFromAeRow" style="display:none" title="Render the selected layer or pre-comp via AE Render Queue first (preserves trim, effects, masks, and multi-layer pre-comps)">
+        <span class="settings-label">Render from AE first (trim &amp; effects)</span>
+        <label class="custom-checkbox">
+          <input type="checkbox" id="toolsRenderFromAe" checked onchange="ToolsPanel.savePrefs()">
+          <span class="checkmark"></span>
+        </label>
+      </div>
     </div>
 
     <div class="tools-section" id="toolsDepthOptions">
