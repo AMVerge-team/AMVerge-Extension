@@ -473,3 +473,44 @@
   width: auto;
   justify-content: flex-end;
 }
+
+.settings-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.settings-subtab-btn {
+  flex: 1 1 auto;
+  background: transparent;
+  border: none;
+  color: var(--text-muted, #9ca3af);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.settings-subtab-btn:hover {
+  color: var(--text-primary, #f3f4f6);
+}
+
+.settings-subtab-btn.active {
+  background: var(--accent, #22c55e);
+  color: #0b0f0d;
+}
+
+.settings-tab-pane {
+  display: none;
+}
+
+.settings-tab-pane.active {
+  display: block;
+}

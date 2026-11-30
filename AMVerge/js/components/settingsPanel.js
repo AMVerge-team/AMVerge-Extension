@@ -15,9 +15,27 @@
   ];
 
   var SettingsPanel = {
+    _activeSubTab: 'general',
+
     init: function (app) {
       this.app = app;
       this._buildColorPresets();
+      this.switchSubTab(this._activeSubTab);
+    },
+
+    switchSubTab: function (tab) {
+      this._activeSubTab = tab || 'general';
+      var btns = document.querySelectorAll('[data-settings-tab-btn]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('active', btns[i].getAttribute('data-settings-tab-btn') === this._activeSubTab);
+      }
+      var panes = document.querySelectorAll('[data-settings-tab]');
+      for (var j = 0; j < panes.length; j++) {
+        panes[j].classList.toggle('active', panes[j].getAttribute('data-settings-tab') === this._activeSubTab);
+      }
+      if (this._activeSubTab === 'ai' && window.ToolsPanel) {
+        window.ToolsPanel.refreshPackStatus();
+      }
     },
 
     populate: function (settings) {
