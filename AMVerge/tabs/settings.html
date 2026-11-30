@@ -1,6 +1,14 @@
 <div id="page-settings" class="page">
   <div class="settings-page">
     <h2 class="settings-heading"><svg class="icon"><use href="#icon-settings"/></svg> Settings</h2>
+    <div class="settings-subtabs" role="tablist" aria-label="Settings sections">
+      <button type="button" class="settings-subtab-btn active" data-settings-tab-btn="general" onclick="SettingsPanel.switchSubTab('general')">General</button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="appearance" onclick="SettingsPanel.switchSubTab('appearance')">Appearance</button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="ai" onclick="SettingsPanel.switchSubTab('ai')">AI Tools</button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="system" onclick="SettingsPanel.switchSubTab('system')">System</button>
+    </div>
+
+    <div class="settings-tab-pane active" data-settings-tab="general">
     <div class="settings-group">
       <div class="settings-row">
         <span class="settings-label">Python Path</span>
@@ -63,8 +71,14 @@
           </label>
         </div>
       </div>
+    </div>
+    </div>
+
+    <div class="settings-tab-pane" data-settings-tab="appearance">
+    <div class="settings-group">
+      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-video"/></svg> Appearance &amp; Background</h3>
       <div class="settings-row settings-row-inline">
-        <span class="settings-label">Accent & Theme</span>
+        <span class="settings-label">Accent &amp; Theme</span>
         <div class="settings-control">
           <div class="color-picker-container" id="colorPickerContainer">
             <div class="color-preview-box" id="colorPreviewBox" style="background:#22c55e" onclick="App.toggleColorPicker()"></div>
@@ -87,10 +101,6 @@
           </label>
         </div>
       </div>
-    </div>
-
-    <div class="settings-group">
-      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-video"/></svg> Appearance & Background</h3>
       
       <div class="settings-row settings-row-inline">
         <span class="settings-label">Background Media</span>
@@ -144,7 +154,9 @@
         </button>
       </div>
     </div>
+    </div>
 
+    <div class="settings-tab-pane" data-settings-tab="ai">
     <div class="settings-group">
       <h3 class="settings-subheading"><svg class="icon"><use href="#icon-tools"/></svg> AI Tools (Optional)</h3>
       <div class="settings-row settings-row-inline">
@@ -160,7 +172,9 @@
         </div>
       </div>
     </div>
+    </div>
 
+    <div class="settings-tab-pane" data-settings-tab="system">
     <div class="settings-group">
       <h3 class="settings-subheading"><svg class="icon"><use href="#icon-cpu"/></svg> System</h3>
       <div class="settings-row">
@@ -187,6 +201,7 @@
         <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg> Run Diagnostics</button>
         <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-trash"/></svg> Reset to Setup</button>
       </div>
+    </div>
     </div>
   </div>
 </div>
