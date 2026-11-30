@@ -162,10 +162,14 @@
       window.App.csInterface.evalScript('getSelectedLayerInfo()', function (res) {
         try {
           var info = JSON.parse(res || '{}');
-          if (info && info.path) {
-            s.setInputPath(info.path);
+          var fp = info && (info.filePath || info.path);
+          if (fp) {
+            s.setInputPath(fp);
+            if (info.sourceType === 'precomp_source' && window.App && window.App.showToast) {
+              window.App.showToast('Using source footage inside pre-comp: ' + (info.name || ''), 'info');
+            }
           } else if (window.App && window.App.showToast) {
-            window.App.showToast(info.error || 'No video layer selected', 'warn');
+            window.App.showToast(info.sourceNote || info.message || info.error || 'No video layer selected', 'warn');
           }
         } catch (e) {
           if (window.App && window.App.showToast) window.App.showToast('Could not read selected layer', 'error');
