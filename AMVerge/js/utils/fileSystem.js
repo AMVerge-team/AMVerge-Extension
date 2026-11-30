@@ -114,6 +114,35 @@
       return path.basename(filePath, path.extname(filePath));
     },
 
+    /** deterministic 16-char hex hash for keeping Windows paths under MAX_PATH */
+    shortHash: function (str) {
+      var s = String(str || '');
+      var h1 = 0x811c9dc5;
+      var h2 = 0x01000193;
+      for (var i = 0; i < s.length; i++) {
+        var c = s.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      var p1 = (h1 >>> 0).toString(16);
+      var p2 = (h2 >>> 0).toString(16);
+      return ('00000000' + p1).slice(-8) + ('00000000' + p2).slice(-8);
+    },
+
+    /** bounded subfolder name so long source titles do not push clip/proxy paths past Windows MAX_PATH (260) */
+    getEpisodeFolderName: function (filePath) {
+      var stem = this.getFileNameWithoutExtension(filePath);
+      if (!stem) return 'episode';
+      var clean = stem.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '');
+      if (!clean) clean = 'episode';
+      if (clean.length <= 40) return clean;
+      var prefix = clean.slice(0, 31).replace(/[. _-]+$/g, '');
+      var hash = this.shortHash(stem).slice(0, 8);
+      return (prefix ? prefix + '_' : '') + hash;
+    },
+
     getTempDir: function () {
       if (!os) return '';
       return os.tmpdir();

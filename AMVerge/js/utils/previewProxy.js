@@ -66,14 +66,26 @@
     // instead of populating a cache that no longer matches the grid
     _episode: 0,
 
-    /** expected on-disk proxy path matching AMVerge-CLI's naming */
+    /** expected on-disk proxy path matching AMVerge-CLI's naming, with a short
+     *  fallback when the full path would exceed Windows MAX_PATH (260 chars,
+     *  leaving room for the `.pid.tmp.mp4` temp suffix). */
     _proxyPathFor: function (clipPath) {
       var fs = window.FileSystem;
       if (!fs || !fs.path || !clipPath) return '';
       var dir = fs.path.dirname(clipPath);
       var ext = fs.path.extname(clipPath);
       var base = fs.path.basename(clipPath, ext);
-      return fs.path.join(dir, base + '.x264_480p30.preview.mp4');
+      var own = fs.path.join(dir, base + '.x264_480p30.preview.mp4');
+      // 220 leaves room for `.<pid>.tmp.mp4` well under Windows' 260-char MAX_PATH
+      if (own.length <= 220) return own;
+
+      var hash = fs.shortHash ? fs.shortHash(clipPath).slice(0, 12) : 'proxy';
+      var inDir = fs.path.join(dir, 'p_' + hash + '.preview.mp4');
+      if (inDir.length <= 220) return inDir;
+
+      var tempBase = fs.getTempDir ? fs.getTempDir() : '';
+      if (tempBase) return fs.path.join(tempBase, 'AMVerge', 'p', hash + '.mp4');
+      return inDir;
     },
 
     // dir -> its file names, listed once per episode so a 400-clip grid costs one readdir
@@ -490,6 +502,10 @@
       if (!target || !this._ffmpeg || !fs || !fs.fs || !fs.childProcess) {
         onDone(clipPath);
         return;
+      }
+
+      if (fs.createFolder && fs.path) {
+        fs.createFolder(fs.path.dirname(target));
       }
 
       var tmp = target.replace(/\.mp4$/i, '') + '.' + process.pid + '.tmp.mp4';
