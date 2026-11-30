@@ -146,6 +146,22 @@
     </div>
 
     <div class="settings-group">
+      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-tools"/></svg> AI Tools (Optional)</h3>
+      <div class="settings-row settings-row-inline">
+        <span class="settings-label">Depth Map Pack</span>
+        <div class="settings-control settings-control-end">
+          <button class="button button-small" id="settingsInstallDepthBtn" onclick="ToolsPanel.installPack('depth')">Install</button>
+        </div>
+      </div>
+      <div class="settings-row settings-row-inline">
+        <span class="settings-label">Upscaling Pack</span>
+        <div class="settings-control settings-control-end">
+          <button class="button button-small" id="settingsInstallUpscaleBtn" onclick="ToolsPanel.installPack('upscale')">Install</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-group">
       <h3 class="settings-subheading"><svg class="icon"><use href="#icon-cpu"/></svg> System</h3>
       <div class="settings-row">
         <span class="settings-label">Python</span>
