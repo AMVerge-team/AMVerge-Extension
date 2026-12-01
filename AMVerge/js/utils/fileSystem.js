@@ -114,6 +114,35 @@
       return path.basename(filePath, path.extname(filePath));
     },
 
+    /** deterministic 16-char hex hash for keeping Windows paths under MAX_PATH */
+    shortHash: function (str) {
+      var s = String(str || '');
+      var h1 = 0x811c9dc5;
+      var h2 = 0x01000193;
+      for (var i = 0; i < s.length; i++) {
+        var c = s.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      var p1 = (h1 >>> 0).toString(16);
+      var p2 = (h2 >>> 0).toString(16);
+      return ('00000000' + p1).slice(-8) + ('00000000' + p2).slice(-8);
+    },
+
+    /** bounded subfolder name so long source titles do not push clip/proxy paths past Windows MAX_PATH (260) */
+    getEpisodeFolderName: function (filePath) {
+      var stem = this.getFileNameWithoutExtension(filePath);
+      if (!stem) return 'episode';
+      var clean = stem.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '');
+      if (!clean) clean = 'episode';
+      if (clean.length <= 40) return clean;
+      var prefix = clean.slice(0, 31).replace(/[. _-]+$/g, '');
+      var hash = this.shortHash(stem).slice(0, 8);
+      return (prefix ? prefix + '_' : '') + hash;
+    },
+
     getTempDir: function () {
       if (!os) return '';
       return os.tmpdir();
@@ -406,6 +435,89 @@
         dbg('warn', 'FileSystem', 'siblingCliFor failed: ' + e);
       }
       return null;
+    },
+
+    /** Directory where amverge stores portable FFmpeg (matches Python config.py) */
+    getAmvergeConfigDir: function () {
+      var path = this.path;
+      var home = this.getHomeDir();
+      
+      // Check AMVERGE_CONFIG_DIR env var first (highest priority)
+      var override = (process.env.AMVERGE_CONFIG_DIR || '').trim();
+      if (override) return override;
+      
+      // Check if app paths has ai_config_dir (from paths.json or ai_storage_path.txt)
+      var appPaths = this.readAppPaths();
+      if (appPaths && appPaths.ai_config_dir) {
+        return appPaths.ai_config_dir;
+      }
+      
+      // Default locations (matches Python's config.py fallback)
+      var roaming = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+      if (process.platform === 'win32') {
+        return path.join(roaming, 'com.amverge.cli');
+      } else if (process.platform === 'darwin') {
+        return path.join(home, 'Library', 'Application Support', 'com.amverge.cli');
+      }
+      return path.join(home, '.config', 'com.amverge.cli');
+    },
+
+    /** Directory where portable FFmpeg is stored */
+    getPortableFfmpegDir: function () {
+      return this.path.join(this.getAmvergeConfigDir(), 'ffmpeg');
+    },
+
+    /** Find portable FFmpeg executable, or null if not installed */
+    getPortableFfmpeg: function () {
+      var path = this.path;
+      var ffmpegDir = this.getPortableFfmpegDir();
+      var names = process.platform === 'win32' ? ['ffmpeg.exe', 'ffmpeg'] : ['ffmpeg'];
+      
+      for (var i = 0; i < names.length; i++) {
+        // Check bin/ subdirectory first (extracted zip structure)
+        var binCandidate = path.join(ffmpegDir, 'bin', names[i]);
+        if (this.fileExists(binCandidate)) return binCandidate;
+        
+        // Check root of ffmpeg dir
+        var rootCandidate = path.join(ffmpegDir, names[i]);
+        if (this.fileExists(rootCandidate)) return rootCandidate;
+      }
+      return null;
+    },
+
+    /** Find portable FFprobe executable, or null if not installed */
+    getPortableFfprobe: function () {
+      var path = this.path;
+      var ffmpegDir = this.getPortableFfmpegDir();
+      var names = process.platform === 'win32' ? ['ffprobe.exe', 'ffprobe'] : ['ffprobe'];
+      
+      for (var i = 0; i < names.length; i++) {
+        var binCandidate = path.join(ffmpegDir, 'bin', names[i]);
+        if (this.fileExists(binCandidate)) return binCandidate;
+        
+        var rootCandidate = path.join(ffmpegDir, names[i]);
+        if (this.fileExists(rootCandidate)) return rootCandidate;
+      }
+      return null;
+    },
+
+    /** Check if FFmpeg is available (PATH or portable) */
+    isFfmpegAvailable: function () {
+      // Check portable first
+      if (this.getPortableFfmpeg()) return true;
+      
+      // Check PATH
+      if (!this.childProcess) return false;
+      try {
+        this.childProcess.execFileSync('ffmpeg', ['-version'], {
+          encoding: 'utf8',
+          timeout: 5000,
+          windowsHide: true
+        });
+        return true;
+      } catch (e) {
+        return false;
+      }
     },
 
     readAppTheme: function () {

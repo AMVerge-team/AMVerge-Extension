@@ -1,0 +1,150 @@
+<div id="page-tools" class="page">
+  <div class="tools-page">
+    <div class="tools-header">
+      <h2 class="settings-heading"><svg class="icon"><use href="#icon-tools"/></svg> AI Tools</h2>
+      <div class="tools-mode-toggle" role="tablist" aria-label="AI Tool Mode">
+        <button type="button" class="tools-mode-btn active" id="toolsModeDepth" onclick="ToolsPanel.setMode('depth')">
+          Depth Map
+        </button>
+        <button type="button" class="tools-mode-btn" id="toolsModeUpscale" onclick="ToolsPanel.setMode('upscale')">
+          Upscale
+        </button>
+      </div>
+    </div>
+
+    <div class="tools-pack-banner" id="toolsPackBanner" style="display:none">
+      <div class="tools-pack-banner-text">
+        <strong id="toolsPackTitle">Optional pack not installed</strong>
+        <span id="toolsPackDesc">Install the optional AI pack to run this tool.</span>
+      </div>
+      <button type="button" class="button button-small button-accent" onclick="ToolsPanel.installCurrentPack()">
+        Install Pack
+      </button>
+    </div>
+
+    <div class="tools-section">
+      <div class="tools-section-label">Input Video</div>
+      <div class="tools-input-row">
+        <input type="text" class="settings-text-input tools-path-input" id="toolsInputPath" placeholder="Select a layer or browse for a video..." readonly>
+        <button type="button" class="button button-small tools-browse-btn" onclick="ToolsPanel.browseInput()" title="Browse for video file">
+          <svg class="icon"><use href="#icon-folder"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="tools-section" id="toolsDepthOptions">
+      <div class="tools-options-grid">
+        <div class="tools-field">
+          <label class="tools-field-label" for="toolsDepthEncoder">Encoder</label>
+          <select class="settings-select" id="toolsDepthEncoder" onchange="ToolsPanel.savePrefs()">
+            <option value="vitl">Large (vitl) - Best</option>
+            <option value="vitb">Base (vitb) - Balanced</option>
+            <option value="vits">Small (vits) - Fastest</option>
+          </select>
+        </div>
+        <div class="tools-field" id="toolsDepthColormapField">
+          <label class="tools-field-label" for="toolsDepthColormap">Colormap</label>
+          <select class="settings-select" id="toolsDepthColormap" onchange="ToolsPanel.savePrefs()">
+            <option value="inferno">Inferno</option>
+            <option value="viridis">Viridis</option>
+            <option value="plasma">Plasma</option>
+            <option value="magma">Magma</option>
+            <option value="turbo">Turbo</option>
+            <option value="jet">Jet</option>
+            <option value="grayscale">Grayscale</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="tools-section" id="toolsUpscaleOptions" style="display:none">
+      <div class="tools-options-grid">
+        <div class="tools-field">
+          <label class="tools-field-label" for="toolsUpscaleModel">Model (2x)</label>
+          <select class="settings-select" id="toolsUpscaleModel" onchange="ToolsPanel.savePrefs()">
+            <option value="fallin_soft">Fallin Soft (2x)</option>
+            <option value="fallin_strong">Fallin Strong (2x)</option>
+            <option value="shufflecugan">ShuffleCUGAN (2x)</option>
+          </select>
+        </div>
+        <div class="tools-field">
+          <label class="tools-field-label" for="toolsUpscalePreset">Quality Preset</label>
+          <select class="settings-select" id="toolsUpscalePreset" onchange="ToolsPanel.savePrefs()">
+            <option value="archival">Archival (CRF 14)</option>
+            <option value="high" selected>High (CRF 17)</option>
+            <option value="balanced">Balanced (CRF 20)</option>
+            <option value="fast">Fast (CRF 22)</option>
+            <option value="draft">Draft (CRF 26)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="tools-actions">
+      <button type="button" class="button button-accent tools-run-btn" id="toolsRunBtn" onclick="ToolsPanel.run()">
+        <svg class="icon"><use href="#icon-zap"/></svg> <span id="toolsRunBtnLabel">Generate Depth Map</span>
+      </button>
+      <div class="tools-run-progress" id="toolsRunProgress" style="display:none">
+        <div class="tools-run-progress-head">
+          <span id="toolsProgressText">Starting...</span>
+          <span id="toolsProgressPct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="toolsProgressFill" style="width:0%"></div>
+        </div>
+      </div>
+      <button type="button" class="button button-danger" id="toolsCancelBtn" onclick="ToolsPanel.cancel()" style="display:none">
+        Cancel
+      </button>
+    </div>
+
+    <div class="tools-preview-box" id="toolsPreviewBox" style="display:none">
+      <img id="toolsPreviewImg" class="tools-preview-img" alt="Live preview frame">
+    </div>
+
+    <div class="tools-player-box" id="toolsPlayerBox" style="display:none">
+      <div class="video-wrapper" id="toolsPlayer">
+        <div class="video-frame">
+          <video class="preview-video" id="toolsVideo" playsinline></video>
+          <div class="controls">
+            <button type="button" id="tlPlayBtn" aria-label="Play">
+              <svg class="icon"><use href="#icon-play"/></svg>
+            </button>
+
+            <span class="time-display" id="tlTime">0:00 / 0:00</span>
+
+            <div class="progress" id="tlProgress">
+              <progress id="tlProgressBar" value="0" max="1"></progress>
+            </div>
+
+            <div class="volume-control" id="tlVolumeControl">
+              <button type="button" id="tlMuteBtn" aria-label="Mute">
+                <svg class="icon"><use href="#icon-volume"/></svg>
+              </button>
+              <div class="volume-popup">
+                <input type="range" class="volume-slider" id="tlVolume"
+                       min="0" max="1" step="0.01" value="1" aria-label="Volume">
+              </div>
+            </div>
+
+            <button type="button" id="tlFullscreenBtn" aria-label="Fullscreen">
+              <svg class="icon"><use href="#icon-expand"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tools-result-box" id="toolsResultBox" style="display:none">
+      <div class="tools-result-path" id="toolsResultPath"></div>
+      <div class="tools-result-actions">
+        <button type="button" class="button button-small button-accent" onclick="ToolsPanel.importResult()">
+          <svg class="icon"><use href="#icon-import"/></svg> Import to Comp
+        </button>
+        <button type="button" class="button button-small" onclick="ToolsPanel.revealResult()">
+          <svg class="icon"><use href="#icon-folder"/></svg> Reveal
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

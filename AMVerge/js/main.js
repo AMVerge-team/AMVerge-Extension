@@ -124,6 +124,7 @@
       window.SettingsPanel.init(this);
       window.AiInstallModal.init(this);
       window.ToolsSetup.init(this);
+      if (window.ToolsPanel) window.ToolsPanel.init();
       window.HistoryPanel.init(this);
       window.CutProgressCard.init();
       window.CustomSelect.enhanceAll();
@@ -261,7 +262,7 @@
 
     // --- Tab switching ---
     switchTab: function (tab) {
-      var pages = ['home', 'console', 'settings', 'history', 'changelog'];
+      var pages = ['home', 'tools', 'console', 'settings', 'history', 'changelog'];
       for (var i = 0; i < pages.length; i++) {
         var el = document.getElementById('page-' + pages[i]);
         if (el) el.classList.toggle('active', pages[i] === tab);
@@ -274,6 +275,9 @@
         if (window.ConsolePanel) window.ConsolePanel.activate();
       } else {
         if (window.ConsolePanel) window.ConsolePanel.deactivate();
+      }
+      if (tab === 'tools' || tab === 'settings') {
+        if (window.ToolsPanel) window.ToolsPanel.refreshPackStatus();
       }
       if (tab === 'history') {
         if (window.HistoryPanel) window.HistoryPanel.render();
@@ -377,6 +381,7 @@
           s._selectedLayerInfo = null;
         }
         s.updateLayerInfoDisplay();
+        if (window.ToolsPanel && s._selectedLayerInfo) window.ToolsPanel.onLayerSelectionChanged(s._selectedLayerInfo);
       });
     },
 
@@ -432,7 +437,7 @@
       var outputDir = this.settings.outputDir;
       if (window.FileSystem && window.FileSystem.path && window.FileSystem.os) {
         var base = outputDir || window.FileSystem.path.join(window.FileSystem.getTempDir(), 'AMVerge');
-        outputDir = window.FileSystem.path.join(base, window.FileSystem.getFileNameWithoutExtension(videoPath));
+        outputDir = window.FileSystem.path.join(base, window.FileSystem.getEpisodeFolderName(videoPath));
       }
       // kept so deleting this run from history can close the open episode
       this._currentOutputDir = outputDir;
