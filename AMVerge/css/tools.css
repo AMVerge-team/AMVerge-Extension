@@ -83,6 +83,7 @@
 }
 
 .tools-section-label {
+  font-family: Calibri, "Segoe UI", sans-serif;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted, #9ca3af);
@@ -99,6 +100,12 @@
 .tools-path-input {
   flex: 1;
   min-width: 0;
+}
+
+.tools-input-row .tools-browse-btn {
+  height: 30px;
+  flex: none;
+  padding: 0 10px;
 }
 
 .tools-options-grid {
@@ -128,7 +135,16 @@
 .tools-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  min-height: 34px;
+}
+
+.tools-actions .button {
+  height: 34px;
+}
+
+.tools-actions .button-danger {
+  flex: none;
+  margin-left: 8px;
 }
 
 .tools-run-btn {
@@ -136,21 +152,40 @@
   justify-content: center;
 }
 
-.tools-progress-box {
+.tools-run-progress {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  justify-content: center;
+  border-radius: var(--radius);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  background: rgba(var(--accent-rgb), 0.08);
 }
 
-.tools-progress-head {
+.tools-run-progress-head {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  align-items: baseline;
+  margin-bottom: 4px;
+  font-family: Calibri, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 1.2;
   color: var(--text-muted, #cbd5e1);
+}
+
+.tools-run-progress-head span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-run-progress-head span:last-child {
+  flex: none;
+  margin-left: 10px;
 }
 
 .tools-preview-box {
@@ -171,6 +206,16 @@
   display: block;
 }
 
+.tools-player-box {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
 .tools-result-box {
   display: flex;
   flex-direction: column;
@@ -182,12 +227,28 @@
 }
 
 .tools-result-path {
-  font-size: 11px;
+  font-family: Calibri, "Segoe UI", sans-serif;
+  font-size: 12px;
   color: var(--text-primary, #f3f4f6);
   word-break: break-all;
 }
 
 .tools-result-actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+}
+
+.tools-result-actions .button {
+  height: 30px;
+  padding: 0 14px;
+  font-family: Calibri, "Segoe UI", sans-serif;
+  font-size: 13px;
+}
+
+.tools-result-actions .button + .button {
+  margin-left: 8px;
+}
+
+.tools-result-actions .button .icon {
+  margin-right: 6px;
 }

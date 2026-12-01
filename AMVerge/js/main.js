@@ -381,6 +381,7 @@
           s._selectedLayerInfo = null;
         }
         s.updateLayerInfoDisplay();
+        if (window.ToolsPanel && s._selectedLayerInfo) window.ToolsPanel.onLayerSelectionChanged(s._selectedLayerInfo);
       });
     },
 

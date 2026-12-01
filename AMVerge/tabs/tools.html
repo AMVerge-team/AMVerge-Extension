@@ -26,19 +26,9 @@
       <div class="tools-section-label">Input Video</div>
       <div class="tools-input-row">
         <input type="text" class="settings-text-input tools-path-input" id="toolsInputPath" placeholder="Select a layer or browse for a video..." readonly>
-        <button type="button" class="button button-small" onclick="ToolsPanel.useSelectedLayer()" title="Use selected layer from active comp/timeline">
-          <svg class="icon"><use href="#icon-layers"/></svg> Layer
-        </button>
-        <button type="button" class="button button-small" onclick="ToolsPanel.browseInput()" title="Browse for video file">
+        <button type="button" class="button button-small tools-browse-btn" onclick="ToolsPanel.browseInput()" title="Browse for video file">
           <svg class="icon"><use href="#icon-folder"/></svg>
         </button>
-      </div>
-      <div class="tools-checkbox-row" id="toolsRenderFromAeRow" style="display:none" title="Render the selected layer or pre-comp via AE Render Queue first (preserves trim, effects, masks, and multi-layer pre-comps)">
-        <span class="settings-label">Render from AE first (trim &amp; effects)</span>
-        <label class="custom-checkbox">
-          <input type="checkbox" id="toolsRenderFromAe" checked onchange="ToolsPanel.savePrefs()">
-          <span class="checkmark"></span>
-        </label>
       </div>
     </div>
 
@@ -61,15 +51,9 @@
             <option value="magma">Magma</option>
             <option value="turbo">Turbo</option>
             <option value="jet">Jet</option>
+            <option value="grayscale">Grayscale</option>
           </select>
         </div>
-      </div>
-      <div class="tools-checkbox-row">
-        <span class="settings-label">Grayscale Depth</span>
-        <label class="custom-checkbox">
-          <input type="checkbox" id="toolsDepthGrayscale" onchange="ToolsPanel.onGrayscaleChange()">
-          <span class="checkmark"></span>
-        </label>
       </div>
     </div>
 
@@ -100,23 +84,55 @@
       <button type="button" class="button button-accent tools-run-btn" id="toolsRunBtn" onclick="ToolsPanel.run()">
         <svg class="icon"><use href="#icon-zap"/></svg> <span id="toolsRunBtnLabel">Generate Depth Map</span>
       </button>
+      <div class="tools-run-progress" id="toolsRunProgress" style="display:none">
+        <div class="tools-run-progress-head">
+          <span id="toolsProgressText">Starting...</span>
+          <span id="toolsProgressPct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="toolsProgressFill" style="width:0%"></div>
+        </div>
+      </div>
       <button type="button" class="button button-danger" id="toolsCancelBtn" onclick="ToolsPanel.cancel()" style="display:none">
         Cancel
       </button>
     </div>
 
-    <div class="tools-progress-box" id="toolsProgressBox" style="display:none">
-      <div class="tools-progress-head">
-        <span id="toolsProgressText">Starting...</span>
-        <span id="toolsProgressPct">0%</span>
-      </div>
-      <div class="progress-bar">
-        <div class="progress-fill" id="toolsProgressFill" style="width:0%"></div>
-      </div>
-    </div>
-
     <div class="tools-preview-box" id="toolsPreviewBox" style="display:none">
       <img id="toolsPreviewImg" class="tools-preview-img" alt="Live preview frame">
+    </div>
+
+    <div class="tools-player-box" id="toolsPlayerBox" style="display:none">
+      <div class="video-wrapper" id="toolsPlayer">
+        <div class="video-frame">
+          <video class="preview-video" id="toolsVideo" playsinline></video>
+          <div class="controls">
+            <button type="button" id="tlPlayBtn" aria-label="Play">
+              <svg class="icon"><use href="#icon-play"/></svg>
+            </button>
+
+            <span class="time-display" id="tlTime">0:00 / 0:00</span>
+
+            <div class="progress" id="tlProgress">
+              <progress id="tlProgressBar" value="0" max="1"></progress>
+            </div>
+
+            <div class="volume-control" id="tlVolumeControl">
+              <button type="button" id="tlMuteBtn" aria-label="Mute">
+                <svg class="icon"><use href="#icon-volume"/></svg>
+              </button>
+              <div class="volume-popup">
+                <input type="range" class="volume-slider" id="tlVolume"
+                       min="0" max="1" step="0.01" value="1" aria-label="Volume">
+              </div>
+            </div>
+
+            <button type="button" id="tlFullscreenBtn" aria-label="Fullscreen">
+              <svg class="icon"><use href="#icon-expand"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="tools-result-box" id="toolsResultBox" style="display:none">

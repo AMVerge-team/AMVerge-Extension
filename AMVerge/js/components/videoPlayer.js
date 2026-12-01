@@ -12,6 +12,20 @@
   var VOLUME_HIDE_DELAY_MS = 700;
   var FALLBACK_VOLUME = 0.5;
 
+  var DEFAULT_IDS = {
+    wrapper: 'previewPlayer',
+    video: 'previewVideo',
+    playBtn: 'pvPlayBtn',
+    timeLabel: 'pvTime',
+    progress: 'pvProgress',
+    progressBar: 'pvProgressBar',
+    volumeControl: 'pvVolumeControl',
+    muteBtn: 'pvMuteBtn',
+    volumeSlider: 'pvVolume',
+    fullscreenBtn: 'pvFullscreenBtn',
+    canvas: 'previewCanvas'
+  };
+
   function fmt(seconds) {
     if (!isFinite(seconds) || seconds < 0) seconds = 0;
     var m = Math.floor(seconds / 60);
@@ -33,28 +47,41 @@
     _rvfcId: null,
     _rafId: null,
 
-    init: function () {
-      this.wrapper = document.getElementById('previewPlayer');
-      this.video = document.getElementById('previewVideo');
+    create: function (ids) {
+      var player = Object.create(VideoPlayer);
+      player.init(ids);
+      return player;
+    },
+
+    init: function (ids) {
+      var map = {};
+      for (var key in DEFAULT_IDS) {
+        if (Object.prototype.hasOwnProperty.call(DEFAULT_IDS, key)) {
+          map[key] = ids && ids[key] ? ids[key] : DEFAULT_IDS[key];
+        }
+      }
+
+      this.wrapper = document.getElementById(map.wrapper);
+      this.video = document.getElementById(map.video);
       if (!this.wrapper || !this.video) return;
 
-      this.playBtn = document.getElementById('pvPlayBtn');
-      this.timeLabel = document.getElementById('pvTime');
-      this.progress = document.getElementById('pvProgress');
-      this.progressBar = document.getElementById('pvProgressBar');
-      this.volumeControl = document.getElementById('pvVolumeControl');
-      this.muteBtn = document.getElementById('pvMuteBtn');
-      this.volumeSlider = document.getElementById('pvVolume');
-      this.fullscreenBtn = document.getElementById('pvFullscreenBtn');
+      this.playBtn = document.getElementById(map.playBtn);
+      this.timeLabel = document.getElementById(map.timeLabel);
+      this.progress = document.getElementById(map.progress);
+      this.progressBar = document.getElementById(map.progressBar);
+      this.volumeControl = document.getElementById(map.volumeControl);
+      this.muteBtn = document.getElementById(map.muteBtn);
+      this.volumeSlider = document.getElementById(map.volumeSlider);
+      this.fullscreenBtn = document.getElementById(map.fullscreenBtn);
       this.frame = this.wrapper.querySelector('.video-frame');
 
       // Render video frames through a 2D <canvas> so CEF/Chromium 99 never
       // promotes <video> to a Windows DirectComposition hardware overlay plane
       // (which flickers for the first ~2s inside After Effects child HWNDs).
-      this.canvas = document.getElementById('previewCanvas');
+      this.canvas = document.getElementById(map.canvas);
       if (!this.canvas && this.frame) {
         this.canvas = document.createElement('canvas');
-        this.canvas.id = 'previewCanvas';
+        this.canvas.id = map.canvas;
         this.canvas.className = 'preview-canvas';
         this.frame.insertBefore(this.canvas, this.video.nextSibling);
       }

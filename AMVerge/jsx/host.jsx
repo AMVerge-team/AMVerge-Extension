@@ -582,148 +582,112 @@ function getProjectFootage() {
   }
 }
 
-function _toAbsRenderTime(displayTime, comp) {
-  var frameDur = comp.frameDuration || (1 / (comp.frameRate || 24));
-  var t = displayTime - (comp.displayStartTime || 0);
-  t = Math.round(t / frameDur) * frameDur;
-  if (t < 0) t = 0;
-  if (t > comp.duration) t = comp.duration;
-  return t;
+function _amvRestoreCapture() {
+  var st = $.global.amvCapture;
+  $.global.amvCapture = null;
+  if (!st || !st.solos) return;
+  for (var i = 0; i < st.solos.length; i++) {
+    try { st.solos[i].layer.solo = st.solos[i].solo; } catch (e) {}
+  }
 }
 
-// Render selected AE layer (or pre-comp) via Render Queue to a temp file for AI Tools
-function renderSelectedLayerForTool(outputPathDir, layerName, layerIndex) {
-  if (isPremiere()) {
-    return '{"ok":false,"message":"AE render is only supported in After Effects"}';
+function _amvFindCaptureLayer(comp, layerIndex, layerName) {
+  var layer = null;
+  if (layerIndex && layerIndex >= 1 && layerIndex <= comp.numLayers) {
+    layer = comp.layer(layerIndex);
   }
-  var comp = null;
-  var renderComp = null;
-  var origWorkStart = 0;
-  var origWorkDur = 0;
-  var savedWorkArea = false;
-  var originalSolos = [];
-  var solosModified = false;
-
-  var restoreState = function () {
-    if (savedWorkArea && renderComp) {
-      try {
-        renderComp.workAreaStart = origWorkStart;
-        renderComp.workAreaDuration = origWorkDur;
-      } catch (e) {}
-    }
-    if (solosModified) {
-      for (var k = 0; k < originalSolos.length; k++) {
-        try { originalSolos[k].layer.solo = originalSolos[k].solo; } catch (e) {}
+  if (layer && layerName && layer.name !== layerName) {
+    layer = null;
+  }
+  if (!layer && layerName) {
+    for (var n = 1; n <= comp.numLayers; n++) {
+      if (comp.layer(n).name === layerName) {
+        layer = comp.layer(n);
+        break;
       }
     }
-  };
+  }
+  if (!layer && comp.selectedLayers && comp.selectedLayers.length > 0) {
+    layer = comp.selectedLayers[0];
+  }
+  return layer;
+}
 
+function beginLayerCapture(layerIndex, layerName) {
+  if (isPremiere()) {
+    return '{"ok":false,"message":"Frame capture is only supported in After Effects"}';
+  }
   try {
+    _amvRestoreCapture();
     if (!app.project) return '{"ok":false,"message":"No project open"}';
-    comp = app.project.activeItem;
+    var comp = app.project.activeItem;
     if (!comp || !(comp instanceof CompItem)) {
       return '{"ok":false,"message":"No active composition"}';
     }
-
-    var layer = null;
-    if (layerIndex && layerIndex >= 1 && layerIndex <= comp.numLayers) {
-      layer = comp.layer(layerIndex);
+    if (typeof comp.saveFrameToPng !== "function") {
+      return '{"ok":false,"message":"This After Effects version cannot export comp frames (needs 2022 or later)"}';
     }
-    if (!layer && comp.selectedLayers && comp.selectedLayers.length > 0) {
-      layer = comp.selectedLayers[0];
-    }
-    if (!layer && layerName) {
-      for (var n = 1; n <= comp.numLayers; n++) {
-        if (comp.layer(n).name === layerName) {
-          layer = comp.layer(n);
-          break;
-        }
-      }
-    }
+    var layer = _amvFindCaptureLayer(comp, layerIndex, layerName);
     if (!layer) {
       return '{"ok":false,"message":"Selected layer not found in active comp"}';
     }
-
-    var isPrecomp = (layer instanceof AVLayer) && layer.source && (layer.source instanceof CompItem);
-    var frameDur = 0;
-    var absStart = 0;
-    var absDur = 0;
-
-    if (isPrecomp) {
-      renderComp = layer.source;
-      frameDur = renderComp.frameDuration || (1 / (renderComp.frameRate || 24));
-      absStart = 0;
-      absDur = Math.max(frameDur, renderComp.duration);
-    } else {
-      if (!(layer instanceof AVLayer) || !layer.source || layer.source.hasVideo === false) {
-        return '{"ok":false,"message":"Selected layer has no renderable video"}';
-      }
-      renderComp = comp;
-      frameDur = renderComp.frameDuration || (1 / (renderComp.frameRate || 24));
-      absStart = _toAbsRenderTime(layer.inPoint, renderComp);
-      var absEnd = _toAbsRenderTime(layer.outPoint, renderComp);
-      absDur = Math.max(frameDur, absEnd - absStart);
-
-      // Save solo states and isolate target layer
-      for (var s = 1; s <= renderComp.numLayers; s++) {
-        var lyr = renderComp.layer(s);
-        if (lyr.enabled) {
-          originalSolos.push({ layer: lyr, solo: lyr.solo });
-        }
-      }
-      solosModified = true;
-      for (var s2 = 0; s2 < originalSolos.length; s2++) {
-        originalSolos[s2].layer.solo = (originalSolos[s2].layer === layer);
-      }
+    if (!(layer instanceof AVLayer) || !layer.source || layer.source.hasVideo === false) {
+      return '{"ok":false,"message":"Selected layer has no renderable video"}';
+    }
+    if (!layer.enabled) {
+      return '{"ok":false,"message":"Selected layer is switched off (eye icon)"}';
     }
 
-    origWorkStart = renderComp.workAreaStart;
-    origWorkDur = renderComp.workAreaDuration;
-    savedWorkArea = true;
-    renderComp.workAreaStart = absStart;
-    renderComp.workAreaDuration = Math.min(absDur, Math.max(frameDur, renderComp.duration - absStart));
-
-    var outFolder = new Folder(outputPathDir);
-    if (!outFolder.exists) outFolder.create();
-
-    var rq = app.project.renderQueue;
-    var rqItem = rq.items.add(renderComp);
-    rqItem.timeSpanStart = absStart + (renderComp.displayStartTime || 0);
-    rqItem.timeSpanDuration = absDur;
-
-    var om = rqItem.outputModule(1);
-    var ext = ".avi";
-    try {
-      if (om.file && om.file.name) {
-        var m = om.file.name.match(/(\.[a-zA-Z0-9]+)$/);
-        if (m) ext = m[1];
-      }
-    } catch (e) {}
-
-    var tempBase = "AMVerge_Render_" + (new Date().getTime());
-    var outFile = new File(outFolder.fsName + "/" + tempBase + ext);
-    om.file = outFile;
-
-    rq.render();
-    try { rqItem.remove(); } catch (e) {}
-    restoreState();
-
-    var finalPath = outFile.exists ? outFile.fsName : "";
-    if (!finalPath) {
-      var matches = outFolder.getFiles(tempBase + "*");
-      if (matches && matches.length > 0 && matches[0] instanceof File) {
-        finalPath = matches[0].fsName;
-      }
+    var frameDur = comp.frameDuration || (1 / (comp.frameRate || 24));
+    var start = Math.max(0, layer.inPoint);
+    var end = Math.min(comp.duration, layer.outPoint);
+    if (end <= start) {
+      return '{"ok":false,"message":"Selected layer is outside the comp time range"}';
     }
-    if (!finalPath) {
-      return '{"ok":false,"message":"AE render completed but output file was not found"}';
+    var frames = Math.max(1, Math.round((end - start) / frameDur));
+
+    var solos = [];
+    for (var i = 1; i <= comp.numLayers; i++) {
+      var lyr = comp.layer(i);
+      solos.push({ layer: lyr, solo: lyr.solo, index: lyr.index });
+    }
+    $.global.amvCapture = { comp: comp, solos: solos };
+    for (var j = 0; j < solos.length; j++) {
+      try { solos[j].layer.solo = (solos[j].index === layer.index); } catch (e) {}
     }
 
-    return '{"ok":true,"filePath":"' + jsonEscape(finalPath) + '","name":"' + jsonEscape(layer.name || "Render") + '","isTemp":true}';
+    return '{"ok":true'
+      + ',"frames":' + frames
+      + ',"frameRate":' + (parseFloat(comp.frameRate) || 24).toFixed(3)
+      + ',"start":' + start.toFixed(6)
+      + ',"step":' + frameDur.toFixed(8)
+      + ',"width":' + comp.width
+      + ',"height":' + comp.height
+      + '}';
   } catch (err) {
-    restoreState();
+    _amvRestoreCapture();
     return '{"ok":false,"message":"' + jsonEscape(String(err)) + '"}';
   }
+}
+
+function captureCompFrame(time, filePath) {
+  try {
+    var st = $.global.amvCapture;
+    if (!st || !st.comp) {
+      return '{"ok":false,"message":"No capture in progress"}';
+    }
+    var lastTime = Math.max(0, st.comp.duration - (st.comp.frameDuration || 0.001));
+    var out = new File(filePath);
+    st.comp.saveFrameToPng(Math.min(time, lastTime), out);
+    return '{"ok":true}';
+  } catch (err) {
+    return '{"ok":false,"message":"' + jsonEscape(String(err)) + '"}';
+  }
+}
+
+function endLayerCapture() {
+  _amvRestoreCapture();
+  return '{"ok":true}';
 }
 
 // Import AI Tool output into active AE comp, aligned to target layer and auto-scaled to comp
