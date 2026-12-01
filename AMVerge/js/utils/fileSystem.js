@@ -92,6 +92,35 @@
       }
     },
 
+    getFolderSizeBytes: function (folderPath) {
+      if (!fs || !folderPath) return 0;
+      var self = this;
+      var total = 0;
+      try {
+        if (!fs.existsSync(folderPath)) return 0;
+        fs.readdirSync(folderPath).forEach(function (file) {
+          var cur = path.join(folderPath, file);
+          try {
+            var stat = fs.lstatSync(cur);
+            if (stat.isDirectory()) {
+              total += self.getFolderSizeBytes(cur);
+            } else {
+              total += stat.size || 0;
+            }
+          } catch (e) {}
+        });
+      } catch (e) {}
+      return total;
+    },
+
+    formatBytes: function (bytes) {
+      if (!bytes || bytes <= 0) return '0 MB';
+      var gb = bytes / (1024 * 1024 * 1024);
+      if (gb >= 1) return gb.toFixed(gb >= 10 ? 1 : 2) + ' GB';
+      var mb = bytes / (1024 * 1024);
+      return Math.max(1, Math.round(mb)) + ' MB';
+    },
+
     fileUrl: function (filePath) {
       return 'file:///' + encodeURI(String(filePath || '').replace(/\\/g, '/'))
         .replace(/#/g, '%23')

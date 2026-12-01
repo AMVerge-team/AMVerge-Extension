@@ -38,10 +38,10 @@
           <button class="button button-small" onclick="App.browseOutputDir()"><svg class="icon"><use href="#icon-folder"/></svg></button>
         </div>
       </div>
-      <div class="settings-row" title="Most imported episodes kept on disk. Past it, the oldest one and its clips are deleted. 0 keeps every one">
-        <span class="settings-label">Episode Cache Size</span>
+      <div class="settings-row" title="Warn before importing when cached episodes exceed this size in GB. Episodes are never deleted automatically. 0 disables the limit">
+        <span class="settings-label">Max Cache Size (GB)</span>
         <div class="settings-control">
-          <input type="number" class="settings-text-input settings-number-input" id="settingsHistoryLimit" min="0" step="1" value="10" onchange="App.saveSettings()">
+          <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings()">
           <button class="button button-small button-danger" onclick="HistoryPanel.promptClearAll()" title="Delete every imported episode's clips and clear history">
             <svg class="icon"><use href="#icon-trash"/></svg> Clear storage
           </button>
