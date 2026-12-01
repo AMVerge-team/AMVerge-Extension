@@ -223,37 +223,42 @@
       this._runs = this._runs.filter(function (r) { return !s._samePath(r.outputDir, outputDir); });
       this._runs.unshift(run);
       window.StorageManager.saveHistory(this._runs);
-      this.enforceLimit();
       return run;
     },
 
-    /** deletes the oldest runs (entry and files) past the settings' history limit; 0 means no limit */
-    enforceLimit: function () {
-      var limit = this.app && this.app.settings ? this.app.settings.historyLimit : 10;
-      if (!limit || this._runs.length <= limit) return;
-
-      var kept = this._runs.slice(0, limit);
-      var evicted = this._runs.slice(limit);
-      var open = window.App && window.App._currentOutputDir;
-      var s = this;
-      for (var i = 0; i < evicted.length; i++) {
-        var dir = evicted[i].outputDir;
-        // never a folder a kept run or the open episode still uses
-        var inUse = (open && this._samePath(dir, open)) ||
-          kept.some(function (r) { return s._samePath(r.outputDir, dir); });
-        if (!dir || inUse || !window.FileSystem || !window.FileSystem.deleteFolderRecursive) continue;
-        try {
-          window.FileSystem.deleteFolderRecursive(dir);
-        } catch (e) {
-          dbg('warn', 'History', 'Could not delete ' + dir + ': ' + e);
+    /** computes total disk usage (in bytes) of extension-owned episode cache folders */
+    getCacheUsageBytes: function () {
+      if (!window.FileSystem || !window.FileSystem.getFolderSizeBytes) return 0;
+      this._runs = window.StorageManager.loadHistory();
+      var seen = [];
+      var total = 0;
+      for (var i = 0; i < this._runs.length; i++) {
+        var dir = this._runs[i].outputDir;
+        if (!dir) continue;
+        var alreadyCounted = false;
+        for (var j = 0; j < seen.length; j++) {
+          if (this._samePath(seen[j], dir)) { alreadyCounted = true; break; }
         }
+        if (alreadyCounted) continue;
+        seen.push(dir);
+        total += window.FileSystem.getFolderSizeBytes(dir);
       }
-      dbg('info', 'History', 'Deleted ' + evicted.length + ' oldest run(s) past the limit of ' + limit);
-      this._runs = kept;
-      window.StorageManager.saveHistory(this._runs);
-      if (document.getElementById('page-history') && document.getElementById('page-history').classList.contains('active')) {
-        this.render();
+      return total;
+    },
+
+    /** checks whether cached episodes exceed maxCacheGB (0 = unlimited). Never deletes files. */
+    isCacheFull: function (maxCacheGB) {
+      var limitGB = Number(maxCacheGB);
+      if (!limitGB || isNaN(limitGB) || limitGB <= 0) {
+        return { full: false, usedBytes: 0, limitBytes: 0 };
       }
+      var limitBytes = limitGB * 1024 * 1024 * 1024;
+      var usedBytes = this.getCacheUsageBytes();
+      return {
+        full: usedBytes >= limitBytes,
+        usedBytes: usedBytes,
+        limitBytes: limitBytes
+      };
     },
 
     render: function () {

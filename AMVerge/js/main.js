@@ -16,7 +16,7 @@
       gridPreviewSpeed: 1.0,
       showClipTimestamps: true,
       syncThemeWithApp: false,
-      historyLimit: 10,
+      maxCacheGB: 20,
       theme: 'dark'
     },
 
@@ -426,7 +426,42 @@
       this.runDetection(videoPath);
     },
 
-    runDetection: function (videoPath) {
+    closeCacheFullModal: function () {
+      this._pendingDetectionVideo = null;
+      var modal = document.getElementById('cacheFullModal');
+      if (modal) modal.style.display = 'none';
+    },
+
+    openHistoryFromCacheModal: function () {
+      this.closeCacheFullModal();
+      this.showPage('history');
+    },
+
+    continuePendingDetection: function () {
+      var videoPath = this._pendingDetectionVideo;
+      this.closeCacheFullModal();
+      if (videoPath) this.runDetection(videoPath, true);
+    },
+
+    runDetection: function (videoPath, forceProceed) {
+      if (!forceProceed && window.HistoryPanel && window.HistoryPanel.isCacheFull) {
+        var check = window.HistoryPanel.isCacheFull(this.settings.maxCacheGB);
+        if (check.full) {
+          this._pendingDetectionVideo = videoPath;
+          var usedStr = window.FileSystem && window.FileSystem.formatBytes
+            ? window.FileSystem.formatBytes(check.usedBytes)
+            : Math.round(check.usedBytes / (1024 * 1024 * 1024)) + ' GB';
+          var desc = document.getElementById('cacheFullDesc');
+          if (desc) {
+            desc.textContent = 'Episode cache is using ' + usedStr + ' (limit: ' + this.settings.maxCacheGB + ' GB). ' +
+              'Clear old episodes in History, raise the limit in Settings, or continue anyway.';
+          }
+          var modal = document.getElementById('cacheFullModal');
+          if (modal) modal.style.display = '';
+          return;
+        }
+      }
+
       var s = this;
       this._currentVideo = videoPath;
       this._currentScenes = [];
@@ -827,13 +862,11 @@
       this.settings.showClipTimestamps = showTimestampsBox ? showTimestampsBox.checked : true;
       var syncBox = document.getElementById('settingsSyncTheme');
       this.settings.syncThemeWithApp = syncBox ? syncBox.checked : false;
-      var limitBox = document.getElementById('settingsHistoryLimit');
+      var limitBox = document.getElementById('settingsMaxCacheGB');
       if (limitBox) {
-        var limit = parseInt(limitBox.value, 10);
-        this.settings.historyLimit = isNaN(limit) || limit < 0 ? 10 : limit;
-        limitBox.value = this.settings.historyLimit;
-        // a lower cap applies now, not only on the next import
-        if (window.HistoryPanel) window.HistoryPanel.enforceLimit();
+        var limit = parseFloat(limitBox.value);
+        this.settings.maxCacheGB = isNaN(limit) || limit < 0 ? 20 : limit;
+        limitBox.value = this.settings.maxCacheGB;
       }
 
       if (this.settings.syncThemeWithApp) {
