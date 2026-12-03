@@ -44,19 +44,21 @@
       </div>
     </div>
 
-    <div id="appSyncIdle" class="app-sync-idle home-card" style="display:none">
+    <div id="appSyncIdle" class="app-sync-idle home-card">
+      <div class="home-brand">
+        <span class="amverge-wordmark amverge-wordmark-full"><span class="wm-accent">AMV</span>erge</span>
+        <p class="import-tagline">Live sync with AMVerge Desktop.</p>
+      </div>
       <div class="app-sync-status-pill">
         <span class="app-sync-dot"></span>
-        <span>Live Sync Active</span>
+        <span>Waiting for desktop episode</span>
       </div>
-      <h3 class="app-sync-title">AMVerge Desktop Sync</h3>
-      <p class="app-sync-desc">Open an episode in AMVerge Desktop and its scenes will appear here automatically, or pick a synced episode below.</p>
       <div id="appSyncQuickList" class="app-sync-quick-list"></div>
-      <div class="app-sync-actions">
-        <button type="button" class="button button-small" onclick="App.refreshAppSyncView()">
-          <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+      <div class="home-quick-footer">
+        <button type="button" class="settings-link-btn" onclick="App.refreshAppSyncView()">
+          <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh Sync</span>
         </button>
-        <button type="button" class="button button-small" onclick="App.switchTab('history')">
+        <button type="button" class="settings-link-btn" onclick="App.switchTab('history')">
           <svg class="icon"><use href="#icon-history"/></svg><span>All Episodes</span>
         </button>
       </div>
