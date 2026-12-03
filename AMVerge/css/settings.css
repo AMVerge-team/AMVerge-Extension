@@ -929,3 +929,7 @@
   background: rgba(10, 10, 12, 0.78);
   flex-shrink: 0;
 }
+
+#page-settings .settings-row-inline .settings-control {
+  justify-content: flex-end;
+}
