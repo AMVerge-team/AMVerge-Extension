@@ -331,8 +331,14 @@
       if (logEl && window.UpdateCheck && window.UpdateCheck.fetchSharedChangelog) {
         window.UpdateCheck.fetchSharedChangelog(function (entry) {
           if (!entry) {
-            logEl.innerHTML = '<p class="about-changelog-status">Changelog unavailable offline.</p>';
-            return;
+            var local = (window.ChangelogPanel && window.ChangelogPanel.entries && window.ChangelogPanel.entries[0]) ? window.ChangelogPanel.entries[0] : null;
+            if (local) {
+              var localBullets = [].concat(local.added || [], local.improved || [], local.fixed || []);
+              entry = { version: 'Extension v' + local.version + (local.title ? ' - ' + local.title : ''), bullets: localBullets.slice(0, 6) };
+            } else {
+              logEl.innerHTML = '<p class="about-changelog-status">Changelog unavailable offline.</p>';
+              return;
+            }
           }
           logEl.innerHTML = '';
           var heading = document.createElement('p');
