@@ -372,16 +372,17 @@
         var safeManifest = item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '';
         var safeDir = item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '" onclick="HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Click to open episode">';
+        var sceneLabel = item.sceneCount === 1 ? '1 scene' : item.sceneCount + ' scenes';
+
+        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '" onclick="HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Open ' + this._escHtml(videoName) + '">';
         html += '<div class="history-item-main">';
-        html += '<div class="history-item-top">';
         html += '<span class="history-item-name" title="' + this._escHtml(videoName) + '">' + this._escHtml(videoName) + '</span>';
-        if (item.isAppEpisode) {
-          html += '<span class="history-source-tag">App</span>';
-        }
-        html += '</div>';
         html += '<div class="history-item-meta">';
-        html += '<span>' + item.sceneCount + ' scenes</span>';
+        if (item.isAppEpisode) {
+          html += '<span class="history-source-dot"></span><span class="history-source-label">App</span>';
+          html += '<span class="history-meta-sep">&bull;</span>';
+        }
+        html += '<span>' + sceneLabel + '</span>';
         html += '<span class="history-meta-sep">&bull;</span>';
         html += '<span class="method-badge ' + item.method + '">' + methodLabel + '</span>';
         html += '<span class="history-meta-sep">&bull;</span>';
@@ -389,10 +390,10 @@
         html += '</div>';
         html += '</div>';
         html += '<div class="history-item-actions">';
-        html += '<button class="button button-small button-accent" onclick="event.stopPropagation(); HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder-open"/></svg><span>Open</span></button>';
         if (!item.isAppEpisode) {
-          html += '<button class="button button-small button-danger" onclick="event.stopPropagation(); HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + safeDir + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
+          html += '<button class="history-del-btn" onclick="event.stopPropagation(); HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + safeDir + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
         }
+        html += '<svg class="icon history-chevron"><use href="#icon-chevron-right"/></svg>';
         html += '</div>';
         html += '</div>';
       }
