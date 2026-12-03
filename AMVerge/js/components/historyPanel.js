@@ -4,6 +4,8 @@
     _appEpisodes: [],
     _manifestCache: {},
     _syncTimer: null,
+    _search: '',
+    _filter: 'all',
 
     init: function (app) {
       this.app = app;
@@ -259,14 +261,68 @@
       };
     },
 
+    setSearch: function (q) {
+      this._search = String(q || '').toLowerCase().trim();
+      this.render();
+    },
+
+    setFilter: function (mode) {
+      this._filter = mode || 'all';
+      var pills = document.querySelectorAll('[data-history-filter]');
+      for (var i = 0; i < pills.length; i++) {
+        pills[i].classList.toggle('active', pills[i].getAttribute('data-history-filter') === this._filter);
+      }
+      this.render();
+    },
+
+    _formatRelativeTime: function (dateVal) {
+      var ts = new Date(dateVal).getTime();
+      if (isNaN(ts)) return '';
+      var diffSec = Math.floor((Date.now() - ts) / 1000);
+      if (diffSec < 60) return 'Just now';
+      var diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return diffMin + 'm ago';
+      var diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return diffHr + 'h ago';
+      var diffDay = Math.floor(diffHr / 24);
+      if (diffDay === 1) return 'Yesterday';
+      if (diffDay < 7) return diffDay + 'd ago';
+      return new Date(ts).toLocaleDateString();
+    },
+
+    _getDateGroup: function (dateVal) {
+      var d = new Date(dateVal);
+      if (isNaN(d.getTime())) return 'Earlier';
+      var now = new Date();
+      var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      var startYesterday = startToday - 86400000;
+      var t = d.getTime();
+      if (t >= startToday) return 'Today';
+      if (t >= startYesterday) return 'Yesterday';
+      return 'Earlier';
+    },
+
     render: function () {
       var container = document.getElementById('historyList');
       if (!container) return;
       this._runs = window.StorageManager.loadHistory();
 
       var allItems = this._appEpisodes.concat(this._runs);
+      allItems.sort(function (a, b) {
+        return new Date(b.date).getTime() - new Date(a.date).getTime();
+      });
 
       this._updateClearButton();
+
+      var badge = document.getElementById('historyCountBadge');
+      var toolbar = document.getElementById('historyToolbar');
+      if (badge) {
+        badge.textContent = String(allItems.length);
+        badge.style.display = allItems.length > 0 ? '' : 'none';
+      }
+      if (toolbar) {
+        toolbar.style.display = allItems.length > 0 ? '' : 'none';
+      }
 
       if (allItems.length === 0) {
         container.innerHTML = '<div class="history-empty">' +
@@ -277,31 +333,65 @@
         return;
       }
 
+      var filtered = [];
+      for (var f = 0; f < allItems.length; f++) {
+        var cand = allItems[f];
+        if (this._filter === 'app' && !cand.isAppEpisode) continue;
+        if (this._filter === 'local' && cand.isAppEpisode) continue;
+        if (this._search) {
+          var candName = (cand.videoPath.split('\\').pop().split('/').pop() || cand.videoPath).toLowerCase();
+          if (candName.indexOf(this._search) === -1) continue;
+        }
+        filtered.push(cand);
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="history-empty">' +
+          '<svg class="icon history-empty-icon"><use href="#icon-search"/></svg>' +
+          '<h3 class="history-empty-title">No Matching Episodes</h3>' +
+          '<p class="history-empty-desc">Try clearing the search query or switching the source filter.</p>' +
+        '</div>';
+        return;
+      }
+
       var html = '';
-      for (var i = 0; i < allItems.length; i++) {
-        var item = allItems[i];
+      var lastGroup = '';
+      for (var i = 0; i < filtered.length; i++) {
+        var item = filtered[i];
+        var group = this._getDateGroup(item.date);
+        if (group !== lastGroup) {
+          html += '<div class="history-group-label">' + group + '</div>';
+          lastGroup = group;
+        }
+
         var date = new Date(item.date);
-        var dateStr = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        var fullDateStr = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        var relStr = this._formatRelativeTime(item.date);
         var videoName = item.videoPath.split('\\').pop().split('/').pop() || item.videoPath;
         var methodLabel = item.method === 'keyframe_detection' || item.method === 'keyframe' ? 'Keyframe' : 'AI TransNetV2';
+        var safeManifest = item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '';
+        var safeDir = item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '">';
+        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '" onclick="HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Click to open episode">';
         html += '<div class="history-item-main">';
-        html += '<div class="history-item-name">';
+        html += '<div class="history-item-top">';
+        html += '<span class="history-item-name" title="' + this._escHtml(videoName) + '">' + this._escHtml(videoName) + '</span>';
         if (item.isAppEpisode) {
-          html += '<span class="badge badge-accent" style="font-size:9px;margin-right:6px;padding:1px 5px">AMVerge App</span>';
+          html += '<span class="history-source-tag">App</span>';
         }
-        html += this._escHtml(videoName) + '</div>';
+        html += '</div>';
         html += '<div class="history-item-meta">';
         html += '<span>' + item.sceneCount + ' scenes</span>';
+        html += '<span class="history-meta-sep">&bull;</span>';
         html += '<span class="method-badge ' + item.method + '">' + methodLabel + '</span>';
-        html += '<span>' + dateStr + '</span>';
+        html += '<span class="history-meta-sep">&bull;</span>';
+        html += '<span title="' + this._escHtml(fullDateStr) + '">' + this._escHtml(relStr) + '</span>';
         html += '</div>';
         html += '</div>';
         html += '<div class="history-item-actions">';
-        html += '<button class="button button-small button-accent" onclick="HistoryPanel.loadItem(\'' + (item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '') + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder-open"/></svg><span>Open</span></button>';
+        html += '<button class="button button-small button-accent" onclick="event.stopPropagation(); HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder-open"/></svg><span>Open</span></button>';
         if (!item.isAppEpisode) {
-          html += '<button class="button button-small button-danger" onclick="HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
+          html += '<button class="button button-small button-danger" onclick="event.stopPropagation(); HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + safeDir + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
         }
         html += '</div>';
         html += '</div>';

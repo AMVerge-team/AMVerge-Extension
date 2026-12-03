@@ -1,12 +1,28 @@
 <div id="page-history" class="page">
-  <div class="settings-page">
+  <div class="settings-page history-page">
     <div class="history-header">
-      <h2 class="settings-heading"><svg class="icon"><use href="#icon-history"/></svg> History</h2>
+      <div class="history-title-wrap">
+        <h2 class="settings-heading"><svg class="icon"><use href="#icon-history"/></svg> History</h2>
+        <span id="historyCountBadge" class="history-count-badge" style="display:none">0</span>
+      </div>
       <button id="historyClearBtn" class="button button-small button-danger" style="display:none"
               onclick="HistoryPanel.promptClearAll()" title="Clear extension history">
         <svg class="icon"><use href="#icon-trash"/></svg><span>Clear All</span>
       </button>
     </div>
+
+    <div class="history-toolbar" id="historyToolbar" style="display:none">
+      <div class="history-search-wrap">
+        <svg class="icon history-search-icon"><use href="#icon-search"/></svg>
+        <input type="text" id="historySearchInput" class="history-search-input" placeholder="Filter episodes..." oninput="HistoryPanel.setSearch(this.value)">
+      </div>
+      <div class="history-filter-pills" role="tablist" aria-label="Filter history source">
+        <button type="button" class="history-pill active" data-history-filter="all" onclick="HistoryPanel.setFilter('all')">All</button>
+        <button type="button" class="history-pill" data-history-filter="app" onclick="HistoryPanel.setFilter('app')">App</button>
+        <button type="button" class="history-pill" data-history-filter="local" onclick="HistoryPanel.setFilter('local')">Local</button>
+      </div>
+    </div>
+
     <div id="historyList" class="history-list"></div>
   </div>
 </div>
