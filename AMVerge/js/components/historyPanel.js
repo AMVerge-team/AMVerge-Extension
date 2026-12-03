@@ -8,8 +8,6 @@
     init: function (app) {
       this.app = app;
       this._runs = this._dedupe(window.StorageManager.loadHistory());
-      // older versions kept 50 runs, often several of one episode sharing a folder
-      this.enforceLimit();
       this.syncFromDesktopApp();
       this.startAutoSync();
     },

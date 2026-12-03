@@ -514,3 +514,10 @@
 .settings-tab-pane.active {
   display: block;
 }
+
+/* AE 2020 (Chromium 61) flex gap fallback */
+@supports not (inset: 0) {
+  .settings-subtabs > * + * {
+    margin-left: 4px;
+  }
+}

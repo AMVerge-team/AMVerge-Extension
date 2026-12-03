@@ -32,9 +32,19 @@
     },
 
     createFolder: function (folder) {
-      if (!fs) return false;
+      if (!fs || !path) return false;
       try {
-        fs.mkdirSync(folder, { recursive: true });
+        var resolved = path.resolve(folder);
+        if (fs.existsSync(resolved)) return true;
+        var parent = path.dirname(resolved);
+        if (parent && parent !== resolved && !fs.existsSync(parent)) {
+          this.createFolder(parent);
+        }
+        try {
+          fs.mkdirSync(resolved);
+        } catch (mkdirErr) {
+          if (!mkdirErr || mkdirErr.code !== 'EEXIST') throw mkdirErr;
+        }
         return true;
       } catch (e) {
         dbg('error', 'FileSystem', 'createFolder: ' + e);
