@@ -341,12 +341,35 @@
                 <button class="button button-small" id="gpuDecodeBtn" onclick="App.installGpuDecode()">Enable</button>
               </div>
             </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Interpreter</span>
+              <span class="sys-interpreter-pill" id="sysInterpreter" title="Click to copy system info" onclick="SettingsPanel.copySystemInfo()"></span>
+            </div>
           </div>
-          <p class="sys-interpreter" id="sysInterpreter"></p>
-          <div class="settings-actions-row">
-            <button class="button button-small" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run Diagnostics</span></button>
-            <button class="button button-small" onclick="SettingsPanel.copySystemInfo()" title="Copy system environment summary to clipboard"><svg class="icon"><use href="#icon-copy"/></svg><span>Copy Info</span></button>
-            <button class="button button-small button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset to Setup</span></button>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">Maintenance</div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Diagnostics</span>
+                <span class="settings-sublabel">Verify Python, amverge CLI, and GPU health</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run</span></button>
+                <button class="button button-small" onclick="SettingsPanel.copySystemInfo()" title="Copy system environment summary"><svg class="icon"><use href="#icon-copy"/></svg><span>Copy</span></button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Reset to Setup</span>
+                <span class="settings-sublabel">Clear saved paths and re-run onboarding</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset</span></button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

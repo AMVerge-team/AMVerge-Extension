@@ -1216,3 +1216,28 @@ body.compact-mode #page-settings .settings-drawer-body {
 body.compact-mode .history-item {
   padding: 5px 8px;
 }
+
+.sys-interpreter-pill {
+  max-width: 68%;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.sys-interpreter-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-dim);
+}
+
+.sys-interpreter-pill:empty {
+  display: none;
+}
