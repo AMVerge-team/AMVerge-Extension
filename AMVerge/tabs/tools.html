@@ -22,6 +22,24 @@
       </button>
     </div>
 
+    <div class="tools-gpu-bar" id="toolsGpuBar" style="display:none">
+      <div class="tools-gpu-info">
+        <svg class="icon"><use href="#icon-cpu"/></svg>
+        <span id="toolsGpuLabel">Detecting GPU...</span>
+      </div>
+      <button type="button" class="settings-link-btn" onclick="ToolsPanel.applyRecommendedSettings()" title="Apply recommended settings for your GPU">
+        Use Recommended
+      </button>
+    </div>
+
+    <div class="tools-vram-warn" id="toolsVramWarn" style="display:none">
+      <div class="tools-vram-warn-text">
+        <svg class="icon"><use href="#icon-warn"/></svg>
+        <span id="toolsVramWarnMsg"></span>
+      </div>
+      <button type="button" class="button button-small" onclick="ToolsPanel.applyRecommendedSettings()">Use Safe</button>
+    </div>
+
     <div class="tools-section">
       <div class="tools-section-label">Input Video</div>
       <div class="tools-input-row">
@@ -45,13 +63,13 @@
         <div class="tools-field" id="toolsDepthColormapField">
           <label class="tools-field-label" for="toolsDepthColormap">Colormap</label>
           <select class="settings-select" id="toolsDepthColormap" onchange="ToolsPanel.savePrefs()">
+            <option value="grayscale" selected>Grayscale</option>
             <option value="inferno">Inferno</option>
             <option value="viridis">Viridis</option>
             <option value="plasma">Plasma</option>
             <option value="magma">Magma</option>
             <option value="turbo">Turbo</option>
             <option value="jet">Jet</option>
-            <option value="grayscale">Grayscale</option>
           </select>
         </div>
       </div>
