@@ -571,8 +571,8 @@
   margin-top: 10px;
 }
 
-.settings-actions-row > .button + .button {
-  margin-left: 6px;
+.settings-actions-row > .button {
+  margin: 0 6px 6px 0;
 }
 
 .settings-label-row {
@@ -818,34 +818,44 @@
   background: var(--accent);
 }
 
-/* Wide dock: 2-column split layout matching AMVerge Desktop */
-@media (min-width: 560px) {
-  .settings-desktop-shell {
-    display: flex;
-    align-items: flex-start;
-  }
+/* AniFlow-style compact single-column full-width layout */
+.settings-desktop-shell {
+  display: block;
+}
 
-  .settings-nav-pane {
-    width: 164px;
-    flex: 0 0 164px;
-    margin-right: 16px;
-    position: sticky;
-    top: 0;
-  }
+.settings-nav-pane {
+  width: 100%;
+  margin-bottom: 10px;
+}
 
-  .settings-nav-pane .settings-subtabs {
-    flex-direction: column;
-    padding: 4px;
-  }
+.settings-nav-pane .settings-subtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 3px;
+}
 
-  .settings-nav-pane .settings-subtab-btn {
-    justify-content: flex-start;
-    padding: 7px 9px;
-    width: 100%;
-  }
+.settings-nav-pane .settings-subtab-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 6px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
 
-  .settings-content-pane {
-    flex: 1 1 auto;
-    min-width: 0;
+.settings-nav-pane .settings-subtab-btn .icon {
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+}
+
+@media (max-width: 340px) {
+  .settings-nav-pane .settings-subtab-btn .icon {
+    display: none;
   }
+}
+
+.settings-content-pane {
+  width: 100%;
+  min-width: 0;
 }
