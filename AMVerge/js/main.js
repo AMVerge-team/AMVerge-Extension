@@ -156,11 +156,12 @@
             s._setPickerOpen(popover, false);
           }
         }
-        var about = document.getElementById('aboutModal');
-        if (about && about.style.display !== 'none') {
-          var content = about.querySelector('.modal-content');
-          if (content && !content.contains(e.target)) {
-            about.style.display = 'none';
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          var about = document.getElementById('aboutModal');
+          if (about && about.classList.contains('open')) {
+            s.closeAbout();
           }
         }
       });
@@ -316,11 +317,15 @@
     },
 
     showAbout: function () {
-      document.getElementById('aboutModal').style.display = '';
+      var modal = document.getElementById('aboutModal');
+      if (modal) {
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+      }
       var verEl = document.getElementById('aboutVersionLabel');
       if (verEl && window.UpdateCheck && window.UpdateCheck.getInstalledVersion) {
         var ver = window.UpdateCheck.getInstalledVersion();
-        if (ver) verEl.textContent = 'v' + ver + ' (amverge CLI backend)';
+        if (ver) verEl.textContent = 'v' + ver;
       }
       var logEl = document.getElementById('aboutChangelogBody');
       if (logEl && window.UpdateCheck && window.UpdateCheck.fetchSharedChangelog) {
@@ -346,6 +351,39 @@
             logEl.appendChild(ul);
           }
         });
+      }
+    },
+
+    closeAbout: function () {
+      var modal = document.getElementById('aboutModal');
+      if (modal) {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+    },
+
+    copyAboutVersion: function () {
+      var ver = (window.UpdateCheck && window.UpdateCheck.getInstalledVersion) ? window.UpdateCheck.getInstalledVersion() : '';
+      var text = 'AMVerge Extension' + (ver ? ' v' + ver : '');
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (window.showToast) window.showToast('Copied ' + text, 'info');
+      } catch (e) {}
+    },
+
+    openExternalUrl: function (url) {
+      if (window.__adobe_cep__ && window.__adobe_cep__.openURLInDefaultBrowser) {
+        window.__adobe_cep__.openURLInDefaultBrowser(url);
+      } else if (window.FileSystem && window.FileSystem.childProcess) {
+        var cmd = process.platform === 'win32' ? 'start "" "' + url + '"' : 'open "' + url + '"';
+        window.FileSystem.childProcess.exec(cmd);
       }
     },
 
