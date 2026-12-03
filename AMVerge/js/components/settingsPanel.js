@@ -21,6 +21,21 @@
       this.app = app;
       this._buildColorPresets();
       this.switchSubTab(this._activeSubTab);
+      var s = this;
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          var page = document.getElementById('page-settings');
+          if (page && page.classList.contains('active')) {
+            s.close();
+          }
+        }
+      });
+    },
+
+    close: function () {
+      if (window.App && typeof window.App.goHome === 'function') {
+        window.App.goHome();
+      }
     },
 
     switchSubTab: function (tab) {

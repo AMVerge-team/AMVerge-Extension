@@ -1,34 +1,37 @@
-<div id="page-settings" class="page">
-  <div class="settings-page settings-desktop-shell">
-    <div class="settings-nav-pane">
-      <h2 class="settings-heading"><svg class="icon"><use href="#icon-settings"/></svg> Settings</h2>
-      <div class="settings-search-wrap">
-        <svg class="icon settings-search-icon"><use href="#icon-search"/></svg>
-        <input type="text" id="settingsSearchInput" class="settings-search-input" placeholder="Search settings..." oninput="SettingsPanel.setSearch(this.value)">
-        <button type="button" id="settingsSearchClear" class="settings-search-clear" style="display:none" onclick="SettingsPanel.clearSearch()" title="Clear search">
-          <svg class="icon"><use href="#icon-x"/></svg>
-        </button>
-      </div>
-      <div class="settings-subtabs" role="tablist" aria-label="Settings sections">
-        <button type="button" class="settings-subtab-btn active" data-settings-tab-btn="general" onclick="SettingsPanel.switchSubTab('general')">
-          <svg class="icon"><use href="#icon-settings"/></svg><span>General</span>
-        </button>
-        <button type="button" class="settings-subtab-btn" data-settings-tab-btn="storage" onclick="SettingsPanel.switchSubTab('storage')">
-          <svg class="icon"><use href="#icon-folder"/></svg><span>Storage</span>
-        </button>
-        <button type="button" class="settings-subtab-btn" data-settings-tab-btn="appearance" onclick="SettingsPanel.switchSubTab('appearance')">
-          <svg class="icon"><use href="#icon-palette"/></svg><span>Appearance</span>
-        </button>
-        <button type="button" class="settings-subtab-btn" data-settings-tab-btn="ai" onclick="SettingsPanel.switchSubTab('ai')">
-          <svg class="icon"><use href="#icon-tools"/></svg><span>Features</span>
-        </button>
-        <button type="button" class="settings-subtab-btn" data-settings-tab-btn="system" onclick="SettingsPanel.switchSubTab('system')">
-          <svg class="icon"><use href="#icon-cpu"/></svg><span>System</span>
-        </button>
-      </div>
+<div id="page-settings" class="page settings-drawer">
+  <div class="settings-drawer-header">
+    <button type="button" class="button button-small settings-back-btn" onclick="SettingsPanel.close()" title="Back (Esc)">
+      <svg class="icon"><use href="#icon-chevron-left"/></svg><span>Back</span>
+    </button>
+    <span class="settings-drawer-title"><svg class="icon"><use href="#icon-settings"/></svg> Settings</span>
+  </div>
+  <div class="settings-drawer-nav">
+    <div class="settings-search-wrap">
+      <svg class="icon settings-search-icon"><use href="#icon-search"/></svg>
+      <input type="text" id="settingsSearchInput" class="settings-search-input" placeholder="Search settings..." oninput="SettingsPanel.setSearch(this.value)">
+      <button type="button" id="settingsSearchClear" class="settings-search-clear" style="display:none" onclick="SettingsPanel.clearSearch()" title="Clear search">
+        <svg class="icon"><use href="#icon-x"/></svg>
+      </button>
     </div>
-
-    <div class="settings-content-pane" id="settingsContentPane">
+    <div class="settings-subtabs" role="tablist" aria-label="Settings sections">
+      <button type="button" class="settings-subtab-btn active" data-settings-tab-btn="general" onclick="SettingsPanel.switchSubTab('general')">
+        <svg class="icon"><use href="#icon-settings"/></svg><span>General</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="storage" onclick="SettingsPanel.switchSubTab('storage')">
+        <svg class="icon"><use href="#icon-folder"/></svg><span>Storage</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="appearance" onclick="SettingsPanel.switchSubTab('appearance')">
+        <svg class="icon"><use href="#icon-palette"/></svg><span>Appearance</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="ai" onclick="SettingsPanel.switchSubTab('ai')">
+        <svg class="icon"><use href="#icon-tools"/></svg><span>Features</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="system" onclick="SettingsPanel.switchSubTab('system')">
+        <svg class="icon"><use href="#icon-cpu"/></svg><span>System</span>
+      </button>
+    </div>
+  </div>
+  <div class="settings-drawer-body" id="settingsContentPane">
       <div id="settingsSearchEmpty" class="settings-search-empty" style="display:none">
         <svg class="icon"><use href="#icon-search"/></svg>
         <span>No settings match your search.</span>
@@ -292,5 +295,7 @@
         </div>
       </div>
     </div>
+  <div class="settings-drawer-footer">
+    <button type="button" class="button button-small button-accent" onclick="SettingsPanel.close()">Done</button>
   </div>
 </div>
