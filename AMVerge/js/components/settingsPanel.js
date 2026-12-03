@@ -147,6 +147,18 @@
       var upscaleEnableBox = document.getElementById('settingsEnableUpscale');
       if (upscaleEnableBox) upscaleEnableBox.checked = settings.upscalePassEnabled === true;
 
+      var radiusInput = document.getElementById('settingsUiRadius');
+      var radiusVal = settings.uiRadius !== undefined ? Number(settings.uiRadius) : 8;
+      if (radiusInput) radiusInput.value = radiusVal;
+      var radiusLabel = document.getElementById('uiRadiusValue');
+      if (radiusLabel) radiusLabel.textContent = radiusVal + 'px';
+      document.documentElement.style.setProperty('--radius', radiusVal + 'px');
+
+      var compactBox = document.getElementById('settingsCompactMode');
+      var isCompact = settings.compactMode === true;
+      if (compactBox) compactBox.checked = isCompact;
+      document.body.classList.toggle('compact-mode', isCompact);
+
       var clearBtn = document.getElementById('clearBgMediaBtn');
       var btnLabel = document.getElementById('bgMediaBtnLabel');
       if (clearBtn) clearBtn.style.display = settings.backgroundImagePath ? 'inline-flex' : 'none';
@@ -321,6 +333,186 @@
         window.showToast(ok ? 'Model weights deleted' : 'Could not delete model file', ok ? 'success' : 'error');
       }
       this.refreshStorageBreakdown();
+    },
+
+    onUiRadiusChange: function (val) {
+      var n = Math.max(0, Math.min(14, parseInt(val, 10) || 0));
+      document.documentElement.style.setProperty('--radius', n + 'px');
+      var lbl = document.getElementById('uiRadiusValue');
+      if (lbl) lbl.textContent = n + 'px';
+      if (window.App && window.App.settings) {
+        window.App.settings.uiRadius = n;
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    onCompactModeChange: function (enabled) {
+      document.body.classList.toggle('compact-mode', !!enabled);
+      if (window.App && window.App.settings) {
+        window.App.settings.compactMode = !!enabled;
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    /* AniFlow-style Cross-CEP HSV Color Picker */
+    _cpInit: false,
+    _cpH: 142,
+    _cpS: 0.83,
+    _cpV: 0.77,
+    _cpDrag: false,
+
+    _hexToHsv: function (hex) {
+      var clean = String(hex || '#22c55e').replace('#', '');
+      if (clean.length === 3) clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+      var r = parseInt(clean.slice(0, 2), 16) / 255;
+      var g = parseInt(clean.slice(2, 4), 16) / 255;
+      var b = parseInt(clean.slice(4, 6), 16) / 255;
+      if (isNaN(r) || isNaN(g) || isNaN(b)) return { h: 142, s: 0.83, v: 0.77 };
+      var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+      var h = 0;
+      if (d !== 0) {
+        if (max === r) h = ((g - b) / d) % 6;
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h = Math.round(h * 60);
+        if (h < 0) h += 360;
+      }
+      return { h: h, s: max === 0 ? 0 : d / max, v: max };
+    },
+
+    _hsvToHex: function (h, s, v) {
+      var c = v * s;
+      var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      var m = v - c;
+      var r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      var toHex = function (n) {
+        var s2 = Math.round((n + m) * 255).toString(16);
+        return s2.length < 2 ? '0' + s2 : s2;
+      };
+      return '#' + toHex(r) + toHex(g) + toHex(b);
+    },
+
+    _ensureColorPop: function () {
+      if (this._cpInit) return;
+      this._cpInit = true;
+      var s = this;
+      var pop = document.createElement('div');
+      pop.id = 'amvColorPop';
+      pop.className = 'hidden';
+      pop.innerHTML =
+        '<div id="amvColorPad"><div id="amvColorPadWhite"></div><div id="amvColorPadBlack"></div><div id="amvColorDot"></div></div>' +
+        '<input type="range" id="amvColorHue" min="0" max="360" value="142">' +
+        '<div id="amvColorHexRow"><input type="text" id="amvColorHex" maxlength="7" spellcheck="false"></div>' +
+        '<div id="amvColorSwatches"></div>';
+      document.body.appendChild(pop);
+
+      var swWrap = document.getElementById('amvColorSwatches');
+      var quick = ['#22c55e', '#ff2a3c', '#ff7a00', '#eab308', '#38bdf8', '#6366f1', '#ec4899', '#ffffff', '#b8b8b8', '#a855f7', '#06b6d4', '#f43f5e', '#3b82f6', '#10b981'];
+      for (var i = 0; i < quick.length; i++) {
+        (function (hex) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'amv-cp-sw';
+          btn.style.background = hex;
+          btn.title = hex;
+          btn.addEventListener('click', function () {
+            var hsv = s._hexToHsv(hex);
+            s._cpH = hsv.h; s._cpS = hsv.s; s._cpV = hsv.v;
+            s._applyCpHsv(true);
+          });
+          swWrap.appendChild(btn);
+        })(quick[i]);
+      }
+
+      var pad = document.getElementById('amvColorPad');
+      var hue = document.getElementById('amvColorHue');
+      var hexInp = document.getElementById('amvColorHex');
+
+      var updatePad = function (e) {
+        var r = pad.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        s._cpS = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        s._cpV = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+        s._applyCpHsv(true);
+      };
+
+      pad.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        s._cpDrag = true;
+        updatePad(e);
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (s._cpDrag) updatePad(e);
+      });
+      window.addEventListener('mouseup', function () { s._cpDrag = false; });
+
+      hue.addEventListener('input', function () {
+        s._cpH = parseInt(hue.value, 10) || 0;
+        s._applyCpHsv(true);
+      });
+
+      hexInp.addEventListener('input', function () {
+        var v = hexInp.value.trim();
+        if (v.charAt(0) !== '#') v = '#' + v;
+        if (/^#[0-9a-f]{6}$/i.test(v)) {
+          var hsv = s._hexToHsv(v);
+          s._cpH = hsv.h; s._cpS = hsv.s; s._cpV = hsv.v;
+          s._applyCpHsv(true);
+        }
+      });
+
+      pop.addEventListener('click', function (e) { e.stopPropagation(); });
+      document.addEventListener('click', function () { pop.classList.add('hidden'); });
+    },
+
+    _applyCpHsv: function (save) {
+      var hex = this._hsvToHex(this._cpH, this._cpS, this._cpV);
+      var pad = document.getElementById('amvColorPad');
+      var dot = document.getElementById('amvColorDot');
+      var hue = document.getElementById('amvColorHue');
+      var hexInp = document.getElementById('amvColorHex');
+      var swatch = document.getElementById('colorPreviewBox');
+      if (pad) pad.style.backgroundColor = 'hsl(' + this._cpH + ', 100%, 50%)';
+      if (dot) {
+        dot.style.left = (this._cpS * 100) + '%';
+        dot.style.top = ((1 - this._cpV) * 100) + '%';
+      }
+      if (hue) hue.value = String(this._cpH);
+      if (hexInp && document.activeElement !== hexInp) hexInp.value = hex.toUpperCase();
+      if (swatch) swatch.style.background = hex;
+      if (save && window.App && window.App.applyAccentColor) {
+        var darkGrad = this._hsvToHex(this._cpH, Math.min(1, this._cpS), 0.1);
+        window.App.applyAccentColor(hex, darkGrad);
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    openColorPicker: function (e, anchor) {
+      if (e) e.stopPropagation();
+      this._ensureColorPop();
+      var pop = document.getElementById('amvColorPop');
+      if (!pop) return;
+      if (!pop.classList.contains('hidden')) {
+        pop.classList.add('hidden');
+        return;
+      }
+      var cur = (window.App && window.App.settings && window.App.settings.accentColor) ? window.App.settings.accentColor : '#22c55e';
+      var hsv = this._hexToHsv(cur);
+      this._cpH = hsv.h; this._cpS = hsv.s; this._cpV = hsv.v;
+      this._applyCpHsv(false);
+      pop.classList.remove('hidden');
+      var br = anchor.getBoundingClientRect();
+      var pr = pop.getBoundingClientRect();
+      var left = Math.max(6, Math.min(br.right - pr.width, window.innerWidth - pr.width - 6));
+      var top = Math.max(6, Math.min(br.bottom + 6, window.innerHeight - pr.height - 6));
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
     },
 
     openOutputDir: function () {

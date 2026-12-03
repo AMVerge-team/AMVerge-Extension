@@ -187,16 +187,7 @@
             <div class="settings-row settings-row-inline">
               <span class="settings-label">Accent &amp; Theme</span>
               <div class="settings-control">
-                <div class="color-picker-container" id="colorPickerContainer">
-                  <div class="color-preview-box" id="colorPreviewBox" style="background:#22c55e" onclick="App.toggleColorPicker()"></div>
-                  <div class="color-picker-popover" id="colorPickerPopover" style="display:none">
-                    <div class="color-presets-grid" id="colorPresetsGrid"></div>
-                    <div class="color-picker-manual">
-                      <span class="hex-prefix">#</span>
-                      <input type="text" class="hex-input" id="hexInput" maxlength="6">
-                    </div>
-                  </div>
-                </div>
+                <button type="button" class="amv-color-swatch" id="colorPreviewBox" style="background:#22c55e" onclick="SettingsPanel.openColorPicker(event, this)" title="Pick accent color"></button>
               </div>
             </div>
             <div class="settings-row settings-row-inline">
@@ -240,8 +231,27 @@
         </div>
 
         <div class="settings-section-block">
-          <div class="settings-section-title">Clip Tiles</div>
+          <div class="settings-section-title">Interface &amp; Clip Tiles</div>
           <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Corner Radius</span>
+              <div class="settings-control settings-range-control">
+                <input type="range" class="settings-range" id="settingsUiRadius" min="0" max="14" step="1" value="8" oninput="SettingsPanel.onUiRadiusChange(this.value)">
+                <span class="settings-value settings-range-val" id="uiRadiusValue">8px</span>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Compact Mode</span>
+                <span class="settings-sublabel">Tighter spacing for small AE docks</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsCompactMode" onchange="SettingsPanel.onCompactModeChange(this.checked)">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
             <div class="settings-row settings-row-inline">
               <span class="settings-label">Grid Preview Speed</span>
               <div class="settings-control settings-range-control">
