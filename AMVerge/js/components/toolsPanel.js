@@ -22,9 +22,13 @@
     init: function () {
       this._loadPrefs();
       this.setMode(this._mode);
-      this.refreshPackStatus();
       this.syncVisibility();
-      this.detectGpu();
+      var s = this;
+      setTimeout(function () {
+        s.detectGpu();
+        var en = s.getEnabledTools();
+        if (en.depth || en.upscale) s.refreshPackStatus();
+      }, 300);
       if (window.VideoPlayer && window.VideoPlayer.create) {
         this._player = window.VideoPlayer.create({
           wrapper: 'toolsPlayer',

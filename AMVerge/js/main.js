@@ -72,7 +72,9 @@
       } else {
         document.getElementById('app').style.display = '';
         this.switchTab('home');
-        this.runDoctor();
+        setTimeout(function () {
+          s.runDoctor();
+        }, 600);
       }
 
       // banner sits in the main ui, so a run during setup shows once setup ends

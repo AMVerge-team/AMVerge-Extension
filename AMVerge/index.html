@@ -13,6 +13,21 @@
   <link rel="stylesheet" href="css/console.css">
   <link rel="stylesheet" href="css/setup.css">
   <link rel="stylesheet" href="css/common.css">
+  <script>
+    try {
+      var _s = JSON.parse(localStorage.getItem('amverge_settings') || '{}');
+      var _r = document.documentElement.style;
+      if (_s.accentColor) {
+        _r.setProperty('--accent', _s.accentColor);
+        var _h = String(_s.accentColor).replace('#', '');
+        if (_h.length === 6) {
+          _r.setProperty('--accent-rgb', parseInt(_h.slice(0, 2), 16) + ', ' + parseInt(_h.slice(2, 4), 16) + ', ' + parseInt(_h.slice(4, 6), 16));
+        }
+      }
+      if (_s.backgroundGradient) _r.setProperty('--bg-accent', _s.backgroundGradient);
+      if (_s.uiRadius !== undefined) _r.setProperty('--radius', _s.uiRadius + 'px');
+    } catch (e) {}
+  </script>
   <script src="js/utils/tabLoader.js"></script>
 </head>
 <body ondragover="return false" ondrop="return false">
