@@ -90,9 +90,9 @@
       this.importBtn.disabled = count === 0;
       var hostShort = (this.app && this.app.getHostShortName) ? this.app.getHostShortName() : 'AE';
       if (count > 0) {
-        this.importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> Import ' + count + ' Scene' + (count !== 1 ? 's' : '') + ' to ' + hostShort;
+        this.importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg><span>Import ' + count + ' Scene' + (count !== 1 ? 's' : '') + ' to ' + hostShort + '</span>';
       } else {
-        this.importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> Import Selected to ' + hostShort;
+        this.importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg><span>Import Selected to ' + hostShort + '</span>';
       }
     }
   };
