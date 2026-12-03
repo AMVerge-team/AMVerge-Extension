@@ -53,6 +53,7 @@
       }
       if (this._activeSubTab === 'storage') {
         this.updateCacheUsage();
+        this.refreshStorageBreakdown();
       }
     },
 
@@ -195,6 +196,131 @@
           if (bar) bar.style.display = 'none';
         }
       } catch (e) {}
+    },
+
+    _scanModelFiles: function () {
+      var fs = window.FileSystem;
+      if (!fs || !fs.fs || !fs.path || !fs.getRuntimeRoots) return [];
+      var roots = fs.getRuntimeRoots();
+      var exts = { '.pth': 1, '.pt': 1, '.onnx': 1, '.safetensors': 1, '.ckpt': 1, '.bin': 1 };
+      var subDirs = ['models', 'cache', 'weights', 'checkpoints', 'hf_cache', 'torch'];
+      var found = [];
+      var seen = {};
+
+      var walk = function (dir, depth) {
+        if (depth > 4 || !dir || !fs.fileExists(dir)) return;
+        var entries;
+        try { entries = fs.fs.readdirSync(dir); } catch (e) { return; }
+        for (var i = 0; i < entries.length; i++) {
+          var full = fs.path.join(dir, entries[i]);
+          var stat;
+          try { stat = fs.fs.statSync(full); } catch (e) { continue; }
+          if (stat.isDirectory()) {
+            walk(full, depth + 1);
+          } else if (stat.isFile() && stat.size >= 1024 * 1024) {
+            var ext = fs.path.extname(entries[i]).toLowerCase();
+            if (exts[ext] && !seen[full]) {
+              seen[full] = true;
+              found.push({ name: entries[i], path: full, size: stat.size });
+            }
+          }
+        }
+      };
+
+      for (var r = 0; r < roots.length; r++) {
+        for (var s = 0; s < subDirs.length; s++) {
+          walk(fs.path.join(roots[r], subDirs[s]), 0);
+        }
+      }
+      found.sort(function (a, b) { return b.size - a.size; });
+      return found;
+    },
+
+    refreshStorageBreakdown: function () {
+      var fs = window.FileSystem;
+      if (!fs || !fs.formatBytes) return;
+      var episodesBytes = 0;
+      try {
+        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytes) {
+          episodesBytes += window.HistoryPanel.getCacheUsageBytes();
+        }
+        var appEpDir = fs.getAppEpisodesStorageDir ? fs.getAppEpisodesStorageDir() : null;
+        if (appEpDir && fs.fileExists(appEpDir)) {
+          episodesBytes += fs.getFolderSizeBytes(appEpDir);
+        }
+      } catch (e) {}
+
+      var models = this._scanModelFiles();
+      var modelsBytes = 0;
+      for (var m = 0; m < models.length; m++) modelsBytes += models[m].size;
+
+      var runtimeBytes = 0;
+      try {
+        var roots = fs.getRuntimeRoots ? fs.getRuntimeRoots() : [];
+        for (var r = 0; r < roots.length; r++) {
+          var pyenvDir = fs.path.join(roots[r], 'pyenv');
+          if (fs.fileExists(pyenvDir)) {
+            runtimeBytes += fs.getFolderSizeBytes(pyenvDir);
+            break;
+          }
+        }
+      } catch (e) {}
+
+      var total = episodesBytes + runtimeBytes + modelsBytes;
+      var setTxt = function (id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      var setPct = function (id, bytes) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (total <= 0 || bytes <= 0) { el.style.width = '0%'; return; }
+        el.style.width = Math.max(2, Math.round((bytes / total) * 100)) + '%';
+      };
+
+      setTxt('storageTotalLabel', fs.formatBytes(total));
+      setTxt('storageValEpisodes', fs.formatBytes(episodesBytes));
+      setTxt('storageValRuntime', fs.formatBytes(runtimeBytes));
+      setTxt('storageValModels', fs.formatBytes(modelsBytes));
+      setPct('storageSegEpisodes', episodesBytes);
+      setPct('storageSegRuntime', runtimeBytes);
+      setPct('storageSegModels', modelsBytes);
+
+      this._renderModels(models);
+    },
+
+    _renderModels: function (models) {
+      var list = document.getElementById('storageModelsList');
+      if (!list) return;
+      var fs = window.FileSystem;
+      if (!models || models.length === 0) {
+        list.innerHTML = '<div class="settings-row settings-models-empty">No downloaded AI model weights found.</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < models.length; i++) {
+        var m = models[i];
+        var safePath = m.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        var safeName = m.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += '<div class="settings-row settings-row-inline">';
+        html += '<div class="settings-label-stack"><span class="settings-label" title="' + safeName + '">' + safeName + '</span></div>';
+        html += '<div class="settings-control settings-control-end">';
+        html += '<span class="model-row-meta">' + fs.formatBytes(m.size) + '</span>';
+        html += '<button class="button button-small button-danger" onclick="SettingsPanel.deleteModel(\'' + safePath + '\')" title="Delete model weights"><svg class="icon"><use href="#icon-trash"/></svg></button>';
+        html += '</div>';
+        html += '</div>';
+      }
+      list.innerHTML = html;
+    },
+
+    deleteModel: function (filePath) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.deleteFile) return;
+      var ok = fs.deleteFile(filePath);
+      if (window.showToast) {
+        window.showToast(ok ? 'Model weights deleted' : 'Could not delete model file', ok ? 'success' : 'error');
+      }
+      this.refreshStorageBreakdown();
     },
 
     openOutputDir: function () {

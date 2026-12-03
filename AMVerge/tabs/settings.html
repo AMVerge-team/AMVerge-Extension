@@ -80,6 +80,52 @@
 
       <div class="settings-tab-pane" data-settings-tab="storage">
         <div class="settings-section-block">
+          <div class="settings-section-header">
+            <div class="settings-section-title">Storage Breakdown</div>
+            <button type="button" class="settings-link-btn" onclick="SettingsPanel.refreshStorageBreakdown()" title="Recalculate disk usage">
+              <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+            </button>
+          </div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-stack">
+              <div class="settings-label-row">
+                <span class="settings-label">Total Used</span>
+                <span class="settings-cache-usage" id="storageTotalLabel">Calculating...</span>
+              </div>
+              <div class="storage-breakdown-bar" id="storageBreakdownBar">
+                <div class="storage-seg storage-seg-episodes" id="storageSegEpisodes" style="width:0%"></div>
+                <div class="storage-seg storage-seg-runtime" id="storageSegRuntime" style="width:0%"></div>
+                <div class="storage-seg storage-seg-models" id="storageSegModels" style="width:0%"></div>
+              </div>
+              <div class="storage-legend">
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-episodes"></span>
+                  <span class="storage-legend-name">Episodes</span>
+                  <span class="storage-legend-val" id="storageValEpisodes">0 B</span>
+                </div>
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-runtime"></span>
+                  <span class="storage-legend-name">AI Runtime</span>
+                  <span class="storage-legend-val" id="storageValRuntime">0 B</span>
+                </div>
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-models"></span>
+                  <span class="storage-legend-name">AI Models</span>
+                  <span class="storage-legend-val" id="storageValModels">0 B</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">AI Models</div>
+          <div class="settings-group" id="storageModelsList">
+            <div class="settings-row settings-models-empty">Scanning model weights...</div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
           <div class="settings-section-title">Cache &amp; Output</div>
           <div class="settings-group">
             <div class="settings-row">
