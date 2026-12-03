@@ -43,7 +43,7 @@
         <div class="settings-control">
           <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings()">
           <button class="button button-small button-danger" onclick="HistoryPanel.promptClearAll()" title="Delete every imported episode's clips and clear history">
-            <svg class="icon"><use href="#icon-trash"/></svg> Clear storage
+            <svg class="icon"><use href="#icon-trash"/></svg><span>Clear storage</span>
           </button>
         </div>
       </div>
@@ -109,7 +109,7 @@
             <svg class="icon"><use href="#icon-folder"/></svg> <span id="bgMediaBtnLabel">Upload</span>
           </button>
           <button class="button button-small button-danger" id="clearBgMediaBtn" onclick="App.clearBackgroundMedia()" style="display:none">
-            <svg class="icon"><use href="#icon-trash"/></svg> Clear
+            <svg class="icon"><use href="#icon-trash"/></svg><span>Clear</span>
           </button>
         </div>
       </div>
@@ -150,7 +150,7 @@
 
       <div style="margin-top:6px">
         <button class="button button-danger" onclick="App.resetThemeToDefaults()">
-          <svg class="icon"><use href="#icon-trash"/></svg> Reset Appearance Defaults
+          <svg class="icon"><use href="#icon-trash"/></svg><span>Reset Appearance Defaults</span>
         </button>
       </div>
     </div>
@@ -198,8 +198,8 @@
       </div>
       <p class="sys-interpreter" id="sysInterpreter"></p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap">
-        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg> Run Diagnostics</button>
-        <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-trash"/></svg> Reset to Setup</button>
+        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg><span>Run Diagnostics</span></button>
+        <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-trash"/></svg><span>Reset to Setup</span></button>
       </div>
     </div>
     </div>
