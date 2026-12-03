@@ -1120,6 +1120,14 @@
    HOME REDESIGN & APP SYNC VIEW
    ==================== */
 
+#page-home[data-source="app"] #importIdle {
+  display: none !important;
+}
+
+#page-home:not([data-source="app"]) #appSyncIdle {
+  display: none !important;
+}
+
 .home-card {
   width: 100%;
   max-width: 390px;

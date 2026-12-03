@@ -782,10 +782,8 @@
       var pillGroup = document.getElementById('sourcePillGroup');
       if (pillGroup) pillGroup.setAttribute('data-source', mode);
 
-      var localIdle = document.getElementById('importIdle');
-      var appIdle = document.getElementById('appSyncIdle');
-      if (localIdle) localIdle.style.display = mode === 'app' ? 'none' : '';
-      if (appIdle) appIdle.style.display = mode === 'app' ? '' : 'none';
+      var pageHome = document.getElementById('page-home');
+      if (pageHome) pageHome.setAttribute('data-source', mode);
       if (mode === 'app') this.refreshAppSyncView();
       if (pillLocal) {
         pillLocal.classList.toggle('active', mode === 'local');
