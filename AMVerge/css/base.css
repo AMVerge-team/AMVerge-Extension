@@ -87,7 +87,9 @@ textarea {
 }
 
 .amverge-wordmark,
-.amverge-wordmark-mini {
+.amverge-wordmark-mini,
+.settings-heading,
+.settings-drawer-title {
   font-family: 'Jersey 10', system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 :focus-visible { outline: none; }
