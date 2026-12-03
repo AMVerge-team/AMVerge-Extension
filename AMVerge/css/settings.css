@@ -936,3 +936,42 @@
 #page-settings .settings-row-inline .settings-control {
   justify-content: flex-end;
 }
+
+#page-settings .settings-group {
+  padding: 4px 14px;
+  border-radius: 10px;
+  background: rgba(18, 18, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 14px;
+}
+
+#page-settings .settings-row {
+  padding: 12px 0;
+  min-height: 46px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#page-settings .settings-row:last-child {
+  border-bottom: none;
+}
+
+#page-settings .settings-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#page-settings .settings-sublabel {
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+#page-settings .settings-section-title {
+  margin: 16px 0 8px 2px;
+}
+
+#page-settings .settings-tab-pane > .settings-section-block:first-child > .settings-section-title,
+#page-settings .settings-tab-pane > .settings-section-block:first-child > .settings-section-header {
+  margin-top: 2px;
+}
