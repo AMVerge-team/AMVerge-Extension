@@ -248,57 +248,103 @@
       return found;
     },
 
+    _walkSizeAsync: function (dirPath, done) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.fs || !fs.path || !dirPath || !fs.fileExists(dirPath)) {
+        done(0);
+        return;
+      }
+      var total = 0;
+      var queue = [dirPath];
+      var step = function () {
+        var processed = 0;
+        while (queue.length > 0 && processed < 40) {
+          var cur = queue.pop();
+          processed++;
+          var entries;
+          try { entries = fs.fs.readdirSync(cur); } catch (e) { continue; }
+          for (var i = 0; i < entries.length; i++) {
+            var full = fs.path.join(cur, entries[i]);
+            var st;
+            try { st = fs.fs.lstatSync(full); } catch (e) { continue; }
+            if (st.isSymbolicLink()) continue;
+            if (st.isDirectory()) {
+              queue.push(full);
+            } else if (st.isFile()) {
+              total += st.size;
+            }
+          }
+        }
+        if (queue.length > 0) {
+          setTimeout(step, 4);
+        } else {
+          done(total);
+        }
+      };
+      setTimeout(step, 0);
+    },
+
+    _storageRunId: 0,
+
     refreshStorageBreakdown: function () {
       var fs = window.FileSystem;
       if (!fs || !fs.formatBytes) return;
+      var s = this;
+      var runId = ++this._storageRunId;
+
+      var setTxt = function (id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setTxt('storageTotalLabel', 'Calculating...');
+
       var episodesBytes = 0;
       try {
         if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytes) {
           episodesBytes += window.HistoryPanel.getCacheUsageBytes();
-        }
-        var appEpDir = fs.getAppEpisodesStorageDir ? fs.getAppEpisodesStorageDir() : null;
-        if (appEpDir && fs.fileExists(appEpDir)) {
-          episodesBytes += fs.getFolderSizeBytes(appEpDir);
         }
       } catch (e) {}
 
       var models = this._scanModelFiles();
       var modelsBytes = 0;
       for (var m = 0; m < models.length; m++) modelsBytes += models[m].size;
+      this._renderModels(models);
 
-      var runtimeBytes = 0;
+      var appEpDir = fs.getAppEpisodesStorageDir ? fs.getAppEpisodesStorageDir() : null;
+      var pyenvDir = null;
       try {
         var roots = fs.getRuntimeRoots ? fs.getRuntimeRoots() : [];
         for (var r = 0; r < roots.length; r++) {
-          var pyenvDir = fs.path.join(roots[r], 'pyenv');
-          if (fs.fileExists(pyenvDir)) {
-            runtimeBytes += fs.getFolderSizeBytes(pyenvDir);
-            break;
-          }
+          var cand = fs.path.join(roots[r], 'pyenv');
+          if (fs.fileExists(cand)) { pyenvDir = cand; break; }
         }
       } catch (e) {}
 
-      var total = episodesBytes + runtimeBytes + modelsBytes;
-      var setTxt = function (id, val) {
-        var el = document.getElementById(id);
-        if (el) el.textContent = val;
-      };
-      var setPct = function (id, bytes) {
-        var el = document.getElementById(id);
-        if (!el) return;
-        if (total <= 0 || bytes <= 0) { el.style.width = '0%'; return; }
-        el.style.width = Math.max(2, Math.round((bytes / total) * 100)) + '%';
+      var finish = function (appEpBytes, runtimeBytes) {
+        if (runId !== s._storageRunId) return;
+        var epTotal = episodesBytes + appEpBytes;
+        var total = epTotal + runtimeBytes + modelsBytes;
+        var setPct = function (id, bytes) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          if (total <= 0 || bytes <= 0) { el.style.width = '0%'; return; }
+          el.style.width = Math.max(2, Math.round((bytes / total) * 100)) + '%';
+        };
+        setTxt('storageTotalLabel', fs.formatBytes(total));
+        setTxt('storageValEpisodes', fs.formatBytes(epTotal));
+        setTxt('storageValRuntime', fs.formatBytes(runtimeBytes));
+        setTxt('storageValModels', fs.formatBytes(modelsBytes));
+        setPct('storageSegEpisodes', epTotal);
+        setPct('storageSegRuntime', runtimeBytes);
+        setPct('storageSegModels', modelsBytes);
       };
 
-      setTxt('storageTotalLabel', fs.formatBytes(total));
-      setTxt('storageValEpisodes', fs.formatBytes(episodesBytes));
-      setTxt('storageValRuntime', fs.formatBytes(runtimeBytes));
-      setTxt('storageValModels', fs.formatBytes(modelsBytes));
-      setPct('storageSegEpisodes', episodesBytes);
-      setPct('storageSegRuntime', runtimeBytes);
-      setPct('storageSegModels', modelsBytes);
-
-      this._renderModels(models);
+      s._walkSizeAsync(appEpDir, function (appEpBytes) {
+        if (runId !== s._storageRunId) return;
+        s._walkSizeAsync(pyenvDir, function (runtimeBytes) {
+          finish(appEpBytes, runtimeBytes);
+        });
+      });
     },
 
     _renderModels: function (models) {
