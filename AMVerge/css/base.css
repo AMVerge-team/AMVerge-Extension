@@ -310,7 +310,7 @@ input, select, textarea, button { font-family: var(--font-ui); letter-spacing: 0
   backdrop-filter: blur(8px);
   color: var(--text);
   font-size: var(--text-xs);
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   letter-spacing: 0.5px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
