@@ -1,9 +1,28 @@
 <div id="page-changelog" class="page">
-  <div class="settings-page">
+  <div class="settings-page changelog-page">
     <div class="changelog-header">
-      <h2 class="settings-heading"><svg class="icon"><use href="#icon-changelog"/></svg> Changelog</h2>
-      <span id="changelogInstalled" class="changelog-installed"></span>
+      <div class="changelog-title-wrap">
+        <h2 class="settings-heading"><svg class="icon"><use href="#icon-changelog"/></svg> Changelog</h2>
+        <span id="changelogInstalled" class="changelog-installed" style="display:none"></span>
+      </div>
+      <button type="button" id="changelogToggleAllBtn" class="settings-link-btn" onclick="ChangelogPanel.toggleAll()" title="Expand or collapse all releases">
+        Expand All
+      </button>
     </div>
+
+    <div class="changelog-toolbar">
+      <div class="changelog-search-wrap">
+        <svg class="icon changelog-search-icon"><use href="#icon-search"/></svg>
+        <input type="text" id="changelogSearchInput" class="changelog-search-input" placeholder="Filter release notes..." oninput="ChangelogPanel.setSearch(this.value)">
+      </div>
+      <div class="changelog-filter-pills" role="tablist" aria-label="Filter changelog category">
+        <button type="button" class="changelog-pill active" data-cl-filter="all" onclick="ChangelogPanel.setFilter('all')">All</button>
+        <button type="button" class="changelog-pill" data-cl-filter="added" onclick="ChangelogPanel.setFilter('added')">Added</button>
+        <button type="button" class="changelog-pill" data-cl-filter="improved" onclick="ChangelogPanel.setFilter('improved')">Improved</button>
+        <button type="button" class="changelog-pill" data-cl-filter="fixed" onclick="ChangelogPanel.setFilter('fixed')">Fixed</button>
+      </div>
+    </div>
+
     <div id="changelogList" class="changelog-list"></div>
   </div>
 </div>

@@ -110,7 +110,67 @@
 
   var ChangelogPanel = {
     entries: CHANGELOG,
-    _rendered: false,
+    _search: '',
+    _filter: 'all',
+    _openMap: {},
+    _allExpanded: false,
+    _inited: false,
+
+    setSearch: function (q) {
+      this._search = String(q || '').toLowerCase().trim();
+      this.render();
+    },
+
+    setFilter: function (mode) {
+      this._filter = mode || 'all';
+      var pills = document.querySelectorAll('[data-cl-filter]');
+      for (var i = 0; i < pills.length; i++) {
+        pills[i].classList.toggle('active', pills[i].getAttribute('data-cl-filter') === this._filter);
+      }
+      this.render();
+    },
+
+    toggleAll: function () {
+      this._allExpanded = !this._allExpanded;
+      for (var i = 0; i < CHANGELOG.length; i++) {
+        this._openMap[CHANGELOG[i].version] = this._allExpanded;
+      }
+      var btn = document.getElementById('changelogToggleAllBtn');
+      if (btn) btn.textContent = this._allExpanded ? 'Collapse All' : 'Expand All';
+      this.render();
+    },
+
+    copyRelease: function (version, e) {
+      if (e) e.stopPropagation();
+      var entry = null;
+      for (var i = 0; i < CHANGELOG.length; i++) {
+        if (CHANGELOG[i].version === version) { entry = CHANGELOG[i]; break; }
+      }
+      if (!entry) return;
+      var lines = ['AMVerge Extension v' + entry.version + ' (' + entry.date + ')'];
+      if (entry.title) lines.push(entry.title);
+      var keys = ['added', 'improved', 'fixed'];
+      for (var k = 0; k < keys.length; k++) {
+        var items = entry[keys[k]];
+        if (!items || !items.length) continue;
+        lines.push('\n' + SECTION_LABELS[keys[k]] + ':');
+        for (var j = 0; j < items.length; j++) lines.push('- ' + items[j]);
+      }
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = lines.join('\n');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (err) {}
+      if (window.showToast) {
+        window.showToast(ok ? 'Copied v' + entry.version + ' notes' : 'Could not copy notes', ok ? 'success' : 'error');
+      }
+    },
 
     render: function () {
       var list = document.getElementById('changelogList');
@@ -119,43 +179,105 @@
         ? window.UpdateCheck.getInstalledVersion() : null;
 
       var badge = document.getElementById('changelogInstalled');
-      if (badge) badge.textContent = installed ? 'Installed v' + installed : '';
+      if (badge) {
+        badge.textContent = installed ? 'v' + installed : '';
+        badge.style.display = installed ? '' : 'none';
+      }
 
-      // static content, so one build per panel load is enough
-      if (this._rendered) return;
-      this._rendered = true;
+      if (!this._inited) {
+        this._inited = true;
+        if (CHANGELOG.length > 0) this._openMap[CHANGELOG[0].version] = true;
+      }
+
       list.innerHTML = '';
+      var s = this;
+      var q = this._search;
+      var filter = this._filter;
+      var renderedCount = 0;
 
       for (var i = 0; i < CHANGELOG.length; i++) {
         var entry = CHANGELOG[i];
-        var card = el('article', 'changelog-entry');
-        var cmp = installed ? compareVersions(entry.version, installed) : -1;
-        if (cmp === 0) card.classList.add('is-current');
-        if (cmp > 0) card.classList.add('is-unreleased');
+        var keys = filter === 'all' ? ['added', 'improved', 'fixed'] : [filter];
+        var matchedSections = [];
+        var titleHit = q && ((entry.title && entry.title.toLowerCase().indexOf(q) !== -1) || ('v' + entry.version).indexOf(q) !== -1);
 
-        var head = el('div', 'changelog-entry-head');
-        head.appendChild(el('span', 'changelog-version', 'v' + entry.version));
-        if (cmp === 0) head.appendChild(el('span', 'changelog-tag changelog-tag-current', 'Installed'));
-        else if (cmp > 0) head.appendChild(el('span', 'changelog-tag', 'Unreleased'));
-        else if (i === 0) head.appendChild(el('span', 'changelog-tag', 'Latest'));
-        head.appendChild(el('span', 'changelog-date', formatDate(entry.date)));
-        card.appendChild(head);
-
-        if (entry.title) card.appendChild(el('div', 'changelog-title', entry.title));
-
-        var keys = ['added', 'improved', 'fixed'];
         for (var k = 0; k < keys.length; k++) {
-          var items = entry[keys[k]];
-          if (!items || !items.length) continue;
-          var section = el('div', 'changelog-section changelog-section-' + keys[k]);
-          section.appendChild(el('div', 'changelog-section-label', SECTION_LABELS[keys[k]]));
-          var ul = el('ul', 'changelog-items');
-          for (var j = 0; j < items.length; j++) ul.appendChild(el('li', null, items[j]));
-          section.appendChild(ul);
-          card.appendChild(section);
+          var rawItems = entry[keys[k]];
+          if (!rawItems || !rawItems.length) continue;
+          var kept = [];
+          for (var j = 0; j < rawItems.length; j++) {
+            if (!q || titleHit || rawItems[j].toLowerCase().indexOf(q) !== -1) {
+              kept.push(rawItems[j]);
+            }
+          }
+          if (kept.length) matchedSections.push({ key: keys[k], items: kept });
         }
 
+        if (filter !== 'all' && matchedSections.length === 0) continue;
+        if (q && !titleHit && matchedSections.length === 0) continue;
+
+        renderedCount++;
+        var isOpen = !!(q || filter !== 'all' || this._openMap[entry.version]);
+        var card = el('article', 'changelog-entry' + (isOpen ? ' is-open' : ''));
+        var cmp = installed ? compareVersions(entry.version, installed) : -1;
+        if (cmp === 0) card.classList.add('is-current');
+
+        var head = el('div', 'changelog-entry-head');
+        (function (ver, cardEl) {
+          head.addEventListener('click', function () {
+            var next = !cardEl.classList.contains('is-open');
+            s._openMap[ver] = next;
+            cardEl.classList.toggle('is-open', next);
+          });
+        })(entry.version, card);
+
+        var left = el('div', 'changelog-head-left');
+        left.appendChild(el('span', 'changelog-version', 'v' + entry.version));
+        if (cmp === 0) left.appendChild(el('span', 'changelog-tag changelog-tag-current', 'Installed'));
+        else if (cmp > 0) left.appendChild(el('span', 'changelog-tag', 'Unreleased'));
+        else if (i === 0) left.appendChild(el('span', 'changelog-tag', 'Latest'));
+        if (entry.title) left.appendChild(el('span', 'changelog-head-title', entry.title));
+        head.appendChild(left);
+
+        var right = el('div', 'changelog-head-right');
+        right.appendChild(el('span', 'changelog-date', formatDate(entry.date)));
+
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'changelog-copy-btn';
+        copyBtn.title = 'Copy v' + entry.version + ' release notes';
+        copyBtn.innerHTML = '<svg class="icon"><use href="#icon-copy"/></svg>';
+        (function (ver) {
+          copyBtn.addEventListener('click', function (ev) { s.copyRelease(ver, ev); });
+        })(entry.version);
+        right.appendChild(copyBtn);
+
+        var chev = document.createElement('span');
+        chev.innerHTML = '<svg class="icon changelog-chevron"><use href="#icon-chevron-right"/></svg>';
+        right.appendChild(chev.firstChild);
+        head.appendChild(right);
+        card.appendChild(head);
+
+        var body = el('div', 'changelog-entry-body');
+        if (matchedSections.length === 0 && entry.title) {
+          body.appendChild(el('div', 'changelog-items', entry.title));
+        } else {
+          for (var ms = 0; ms < matchedSections.length; ms++) {
+            var sec = matchedSections[ms];
+            var section = el('div', 'changelog-section changelog-section-' + sec.key);
+            section.appendChild(el('span', 'changelog-section-badge', SECTION_LABELS[sec.key]));
+            var ul = el('ul', 'changelog-items');
+            for (var m = 0; m < sec.items.length; m++) ul.appendChild(el('li', null, sec.items[m]));
+            section.appendChild(ul);
+            body.appendChild(section);
+          }
+        }
+        card.appendChild(body);
         list.appendChild(card);
+      }
+
+      if (renderedCount === 0) {
+        list.innerHTML = '<div class="changelog-empty">No changelog entries match your filter.</div>';
       }
     }
   };
