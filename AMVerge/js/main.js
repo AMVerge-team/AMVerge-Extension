@@ -1318,10 +1318,10 @@
     },
 
     toggleColorPicker: function () {
-      var popover = document.getElementById('colorPickerPopover');
-      var open = popover.style.display === 'none';
-      popover.style.display = open ? '' : 'none';
-      this._setPickerOpen(popover, open);
+      var anchor = document.getElementById('colorPreviewBox');
+      if (window.SettingsPanel && window.SettingsPanel.openColorPicker && anchor) {
+        window.SettingsPanel.openColorPicker(null, anchor);
+      }
     },
 
     _setPickerOpen: function (popover, open) {

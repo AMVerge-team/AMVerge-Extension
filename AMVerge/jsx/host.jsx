@@ -356,7 +356,7 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
 function importSceneToAE(jsonStr) {
   var data = {};
   try {
-    data = JSON.parse(jsonStr);
+    data = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(jsonStr) : eval("(" + jsonStr + ")");
   } catch (e) {
     return amvergeJson(false, "Invalid JSON input");
   }
