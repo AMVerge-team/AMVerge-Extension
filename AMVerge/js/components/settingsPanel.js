@@ -36,9 +36,59 @@
       if (this._activeSubTab === 'ai' && window.ToolsPanel) {
         window.ToolsPanel.refreshPackStatus();
       }
-      if (this._activeSubTab === 'general') {
+      if (this._activeSubTab === 'storage') {
         this.updateCacheUsage();
       }
+    },
+
+    setSearch: function (q) {
+      var query = String(q || '').toLowerCase().trim();
+      var clearBtn = document.getElementById('settingsSearchClear');
+      if (clearBtn) clearBtn.style.display = query ? 'inline-flex' : 'none';
+
+      var panes = document.querySelectorAll('[data-settings-tab]');
+      var emptyEl = document.getElementById('settingsSearchEmpty');
+      if (!query) {
+        for (var i = 0; i < panes.length; i++) {
+          var isAct = panes[i].getAttribute('data-settings-tab') === this._activeSubTab;
+          panes[i].classList.toggle('active', isAct);
+          var allRows = panes[i].querySelectorAll('.settings-row');
+          for (var r = 0; r < allRows.length; r++) allRows[r].style.display = '';
+          var allBlocks = panes[i].querySelectorAll('.settings-section-block');
+          for (var b = 0; b < allBlocks.length; b++) allBlocks[b].style.display = '';
+        }
+        if (emptyEl) emptyEl.style.display = 'none';
+        return;
+      }
+
+      var totalMatches = 0;
+      for (var p = 0; p < panes.length; p++) {
+        var pane = panes[p];
+        var paneMatches = 0;
+        var blocks = pane.querySelectorAll('.settings-section-block');
+        for (var k = 0; k < blocks.length; k++) {
+          var block = blocks[k];
+          var rows = block.querySelectorAll('.settings-row');
+          var blockMatches = 0;
+          for (var j = 0; j < rows.length; j++) {
+            var text = (rows[j].textContent || '').toLowerCase();
+            var hit = text.indexOf(query) !== -1;
+            rows[j].style.display = hit ? '' : 'none';
+            if (hit) blockMatches++;
+          }
+          block.style.display = blockMatches > 0 ? '' : 'none';
+          paneMatches += blockMatches;
+        }
+        pane.classList.toggle('active', paneMatches > 0);
+        totalMatches += paneMatches;
+      }
+      if (emptyEl) emptyEl.style.display = totalMatches === 0 ? '' : 'none';
+    },
+
+    clearSearch: function () {
+      var input = document.getElementById('settingsSearchInput');
+      if (input) input.value = '';
+      this.setSearch('');
     },
 
     populate: function (settings) {
