@@ -189,9 +189,9 @@
 
       var errCount = 0;
       var warnCount = 0;
-      for (var c = 0; c < logEntries.length; c++) {
-        if (logEntries[c].level === 'error') errCount++;
-        else if (logEntries[c].level === 'warn') warnCount++;
+      for (var c = 0; c < window.consoleLog.length; c++) {
+        if (window.consoleLog[c].level === 'error') errCount++;
+        else if (window.consoleLog[c].level === 'warn') warnCount++;
       }
       var errEl = document.getElementById('consoleErrCount');
       var warnEl = document.getElementById('consoleWarnCount');
