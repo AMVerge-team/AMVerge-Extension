@@ -234,6 +234,26 @@
           <div class="settings-section-title">Interface &amp; Clip Tiles</div>
           <div class="settings-group">
             <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">App Font</span>
+                <span class="settings-sublabel">Applies across the entire extension</span>
+              </div>
+              <div class="settings-control">
+                <select class="settings-select" id="settingsAppFont" onchange="SettingsPanel.onAppFontChange(this.value)">
+                  <option value="">Default (AMVerge)</option>
+                  <option value="Space Grotesk">Space Grotesk</option>
+                  <option value="Inter">Inter</option>
+                  <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                  <option value="Outfit">Outfit</option>
+                  <option value="DM Sans">DM Sans</option>
+                  <option value="Poppins">Poppins</option>
+                  <option value="Montserrat">Montserrat</option>
+                  <option value="JetBrains Mono">JetBrains Mono</option>
+                  <option value="system">System UI</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
               <span class="settings-label">Corner Radius</span>
               <div class="settings-control settings-range-control">
                 <input type="range" class="settings-range" id="settingsUiRadius" min="0" max="14" step="1" value="8" oninput="SettingsPanel.onUiRadiusChange(this.value)">

@@ -159,6 +159,14 @@
       if (compactBox) compactBox.checked = isCompact;
       document.body.classList.toggle('compact-mode', isCompact);
 
+      var fontSel = document.getElementById('settingsAppFont');
+      var fontVal = settings.appFont || '';
+      if (fontSel) {
+        fontSel.value = fontVal;
+        if (window.CustomSelect) window.CustomSelect.syncLabel(fontSel);
+      }
+      this.applyAppFont(fontVal);
+
       var clearBtn = document.getElementById('clearBgMediaBtn');
       var btnLabel = document.getElementById('bgMediaBtnLabel');
       if (clearBtn) clearBtn.style.display = settings.backgroundImagePath ? 'inline-flex' : 'none';
@@ -398,6 +406,49 @@
         window.App.settings.compactMode = !!enabled;
         if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
       }
+    },
+
+    onAppFontChange: function (fontName) {
+      this.applyAppFont(fontName);
+      if (window.App && window.App.settings) {
+        window.App.settings.appFont = fontName || '';
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    applyAppFont: function (fontName) {
+      var root = document.documentElement;
+      var val = String(fontName || '').trim();
+      var linkId = 'amv-google-font';
+      var existing = document.getElementById(linkId);
+
+      if (!val) {
+        root.style.removeProperty('--font');
+        root.style.removeProperty('--font-ui');
+        if (existing) existing.parentNode.removeChild(existing);
+        return;
+      }
+
+      if (val === 'system') {
+        var sysStack = "'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
+        root.style.setProperty('--font', sysStack);
+        root.style.setProperty('--font-ui', sysStack);
+        if (existing) existing.parentNode.removeChild(existing);
+        return;
+      }
+
+      var url = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(val).replace(/%20/g, '+') + ':wght@400;500;600;700&display=swap';
+      if (!existing) {
+        existing = document.createElement('link');
+        existing.id = linkId;
+        existing.rel = 'stylesheet';
+        document.head.appendChild(existing);
+      }
+      if (existing.href !== url) existing.href = url;
+
+      var stack = "'" + val.replace(/'/g, '') + "', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
+      root.style.setProperty('--font', stack);
+      root.style.setProperty('--font-ui', stack);
     },
 
     /* AniFlow-style Cross-CEP HSV Color Picker */
