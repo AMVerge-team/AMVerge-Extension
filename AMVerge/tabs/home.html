@@ -14,9 +14,11 @@
   </div>
 
   <div id="importArea" class="import-area">
-    <div id="importIdle" class="import-idle">
-      <span class="amverge-wordmark amverge-wordmark-full"><span class="wm-accent">AMV</span>erge</span>
-      <p class="import-tagline">Scene selection made easy.</p>
+    <div id="importIdle" class="import-idle home-card">
+      <div class="home-brand">
+        <span class="amverge-wordmark amverge-wordmark-full"><span class="wm-accent">AMV</span>erge</span>
+        <p class="import-tagline">Scene selection made easy.</p>
+      </div>
 
       <div id="aeLayerActionWrap" class="ae-layer-action-wrap">
         <button class="button button-accent button-large button-full" id="detectActiveLayerBtn" onclick="App.startImportFromActiveLayer()" disabled>
@@ -24,15 +26,40 @@
         </button>
       </div>
 
-      <div class="import-buttons">
-        <button class="button button-large button-accent-hover" onclick="App.startImport()">
-          <svg class="icon"><use href="#icon-folder"/></svg> <span>Browse File</span>
+      <div class="home-drop-zone" onclick="App.startImport()">
+        <div class="home-drop-top">
+          <svg class="icon"><use href="#icon-folder"/></svg>
+          <span>Browse Video File</span>
+        </div>
+        <span class="home-drop-sub">or drop MP4, MKV, MOV anywhere</span>
+      </div>
+
+      <div class="home-quick-footer">
+        <button type="button" class="settings-link-btn" onclick="App.switchTab('history')" title="Open recent episodes">
+          <svg class="icon"><use href="#icon-history"/></svg><span>Recent History</span>
+        </button>
+        <button type="button" class="settings-link-btn" onclick="App.switchTab('settings')" title="Detection settings">
+          <svg class="icon"><use href="#icon-settings"/></svg><span>Detection Settings</span>
         </button>
       </div>
-      <div class="import-divider">
-        <span>or drop video file</span>
+    </div>
+
+    <div id="appSyncIdle" class="app-sync-idle home-card" style="display:none">
+      <div class="app-sync-status-pill">
+        <span class="app-sync-dot"></span>
+        <span>Live Sync Active</span>
       </div>
-      <p class="import-hint">MP4, MKV, MOV supported</p>
+      <h3 class="app-sync-title">AMVerge Desktop Sync</h3>
+      <p class="app-sync-desc">Open an episode in AMVerge Desktop and its scenes will appear here automatically, or pick a synced episode below.</p>
+      <div id="appSyncQuickList" class="app-sync-quick-list"></div>
+      <div class="app-sync-actions">
+        <button type="button" class="button button-small" onclick="App.refreshAppSyncView()">
+          <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+        </button>
+        <button type="button" class="button button-small" onclick="App.switchTab('history')">
+          <svg class="icon"><use href="#icon-history"/></svg><span>All Episodes</span>
+        </button>
+      </div>
     </div>
     <div id="importProgress" class="import-progress" style="display:none">
       <div class="import-status-row">
