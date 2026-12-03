@@ -36,6 +36,9 @@
       if (this._activeSubTab === 'ai' && window.ToolsPanel) {
         window.ToolsPanel.refreshPackStatus();
       }
+      if (this._activeSubTab === 'general') {
+        this.updateCacheUsage();
+      }
     },
 
     populate: function (settings) {
@@ -97,6 +100,90 @@
       var presetItems = document.querySelectorAll('.color-preset-item');
       for (var i = 0; i < presetItems.length; i++) {
         presetItems[i].classList.toggle('active', presetItems[i].dataset.color.toLowerCase() === color.toLowerCase());
+      }
+      this.updateCacheUsage();
+    },
+
+    updateCacheUsage: function () {
+      var label = document.getElementById('cacheUsageLabel');
+      var bar = document.getElementById('cacheUsageBar');
+      var fill = document.getElementById('cacheUsageFill');
+      if (!label || !window.HistoryPanel || !window.HistoryPanel.getCacheUsageBytes) return;
+      try {
+        var usedBytes = window.HistoryPanel.getCacheUsageBytes();
+        var usedGB = usedBytes / (1024 * 1024 * 1024);
+        var limitGB = (window.App && window.App.settings && window.App.settings.maxCacheGB !== undefined)
+          ? Number(window.App.settings.maxCacheGB)
+          : 20;
+        var usedText = usedGB < 0.01 && usedBytes > 0 ? '<0.01 GB' : usedGB.toFixed(2) + ' GB';
+        if (limitGB > 0) {
+          label.textContent = usedText + ' / ' + limitGB + ' GB';
+          if (bar && fill) {
+            var pct = Math.min(100, Math.round((usedGB / limitGB) * 100));
+            bar.style.display = '';
+            fill.style.width = pct + '%';
+            fill.classList.toggle('full', pct >= 95);
+            fill.classList.toggle('warn', pct >= 75 && pct < 95);
+          }
+        } else {
+          label.textContent = usedText + ' used';
+          if (bar) bar.style.display = 'none';
+        }
+      } catch (e) {}
+    },
+
+    openOutputDir: function () {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess || !fs.os || !fs.path) return;
+      var dir = (window.App && window.App.settings && window.App.settings.outputDir)
+        ? window.App.settings.outputDir
+        : fs.path.join(fs.os.homedir(), 'Downloads', 'AMVerge');
+      if (!fs.fileExists(dir)) fs.createFolder(dir);
+      var cmd = process.platform === 'win32'
+        ? 'explorer "' + dir.replace(/"/g, '') + '"'
+        : 'open "' + dir.replace(/"/g, '\\"') + '"';
+      fs.childProcess.exec(cmd);
+    },
+
+    refreshSystemStatus: function () {
+      if (window.App && typeof window.App.detectEnvironment === 'function') {
+        window.App.detectEnvironment();
+      } else if (window.App && typeof window.App.checkSetup === 'function') {
+        window.App.checkSetup();
+      }
+      if (window.showToast) window.showToast('Refreshing system status...', 'info');
+    },
+
+    copySystemInfo: function () {
+      var getText = function (id) {
+        var el = document.getElementById(id);
+        return el ? el.textContent.trim() : 'Unknown';
+      };
+      var lines = [
+        'AMVerge Extension System Info',
+        'Platform: ' + (typeof process !== 'undefined' ? process.platform + ' ' + process.arch : navigator.platform),
+        'Python: ' + getText('sysPythonStatus'),
+        'amverge: ' + getText('sysAmvergeStatus'),
+        'GPU: ' + getText('sysGpuStatus'),
+        'GPU decode: ' + getText('sysGpuDecodeStatus')
+      ];
+      var interp = getText('sysInterpreter');
+      if (interp) lines.push('Interpreter: ' + interp);
+      var text = lines.join('\n');
+
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {}
+      if (window.showToast) {
+        window.showToast(ok ? 'System info copied to clipboard' : 'Could not copy system info', ok ? 'success' : 'error');
       }
     },
 

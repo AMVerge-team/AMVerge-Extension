@@ -44,16 +44,21 @@
           <div class="settings-control">
             <input type="text" class="settings-text-input" id="settingsOutputDir" placeholder="~/Downloads/AMVerge" onchange="App.saveSettings()">
             <button class="button button-small" onclick="App.browseOutputDir()" title="Browse output directory"><svg class="icon"><use href="#icon-folder"/></svg></button>
+            <button class="button button-small" onclick="SettingsPanel.openOutputDir()" title="Open output folder"><svg class="icon"><use href="#icon-folder-open"/></svg></button>
           </div>
         </div>
         <div class="settings-row" title="Warn before importing when cached episodes exceed this size in GB. Episodes are never deleted automatically. 0 disables the limit">
-          <span class="settings-label">Max Cache Size (GB)</span>
+          <div class="settings-label-row">
+            <span class="settings-label">Max Cache Size (GB)</span>
+            <span class="settings-cache-usage" id="cacheUsageLabel"></span>
+          </div>
           <div class="settings-control">
-            <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings()">
+            <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings(); SettingsPanel.updateCacheUsage();">
             <button class="button button-small button-danger" onclick="HistoryPanel.promptClearAll()" title="Delete every imported episode's clips and clear history">
               <svg class="icon"><use href="#icon-trash"/></svg><span>Clear storage</span>
             </button>
           </div>
+          <div class="settings-cache-bar" id="cacheUsageBar" style="display:none"><div class="settings-cache-fill" id="cacheUsageFill"></div></div>
         </div>
         <div class="settings-row">
           <span class="settings-label">Python Path</span>
@@ -194,7 +199,12 @@
     </div>
 
     <div class="settings-tab-pane" data-settings-tab="system">
-      <div class="settings-section-title">Environment</div>
+      <div class="settings-section-header">
+        <div class="settings-section-title">Environment</div>
+        <button type="button" class="settings-link-btn" onclick="SettingsPanel.refreshSystemStatus()" title="Re-check Python, amverge, and GPU status">
+          <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+        </button>
+      </div>
       <div class="settings-group">
         <div class="settings-row settings-row-inline">
           <span class="settings-label">Python</span>
@@ -219,6 +229,7 @@
       <p class="sys-interpreter" id="sysInterpreter"></p>
       <div class="settings-actions-row">
         <button class="button button-small" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run Diagnostics</span></button>
+        <button class="button button-small" onclick="SettingsPanel.copySystemInfo()" title="Copy system environment summary to clipboard"><svg class="icon"><use href="#icon-copy"/></svg><span>Copy Info</span></button>
         <button class="button button-small button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset to Setup</span></button>
       </div>
     </div>
