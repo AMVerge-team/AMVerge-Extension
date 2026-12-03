@@ -73,6 +73,11 @@
       var timestampsBox = document.getElementById('settingsShowTimestamps');
       if (timestampsBox) timestampsBox.checked = settings.showClipTimestamps !== false;
 
+      var depthEnableBox = document.getElementById('settingsEnableDepth');
+      if (depthEnableBox) depthEnableBox.checked = settings.depthPassEnabled === true;
+      var upscaleEnableBox = document.getElementById('settingsEnableUpscale');
+      if (upscaleEnableBox) upscaleEnableBox.checked = settings.upscalePassEnabled === true;
+
       var clearBtn = document.getElementById('clearBgMediaBtn');
       var btnLabel = document.getElementById('bgMediaBtnLabel');
       if (clearBtn) clearBtn.style.display = settings.backgroundImagePath ? 'inline-flex' : 'none';

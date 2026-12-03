@@ -17,6 +17,8 @@
       showClipTimestamps: true,
       syncThemeWithApp: false,
       maxCacheGB: 20,
+      depthPassEnabled: false,
+      upscalePassEnabled: false,
       theme: 'dark'
     },
 
@@ -41,6 +43,9 @@
       this.applyAccentColor(this.settings.accentColor, this.settings.backgroundGradient);
       this.applyBackgroundMedia();
       this.applyTimestampVisibility(this.settings.showClipTimestamps !== false);
+      if (window.ToolsPanel && window.ToolsPanel.syncVisibility) {
+        window.ToolsPanel.syncVisibility();
+      }
       if (this.settings.syncThemeWithApp) {
         this.syncThemeFromApp(false);
         this.startThemeSyncWatcher();
@@ -1205,6 +1210,9 @@
 
           this.applyBackgroundMedia();
           this.applyTimestampVisibility(this.settings.showClipTimestamps !== false);
+      if (window.ToolsPanel && window.ToolsPanel.syncVisibility) {
+        window.ToolsPanel.syncVisibility();
+      }
 
           if (window.SettingsPanel) {
             window.SettingsPanel.populate(this.settings);

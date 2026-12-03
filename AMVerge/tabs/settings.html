@@ -160,15 +160,23 @@
     <div class="settings-group">
       <h3 class="settings-subheading"><svg class="icon"><use href="#icon-tools"/></svg> AI Tools (Optional)</h3>
       <div class="settings-row settings-row-inline">
-        <span class="settings-label">Depth Map Pack</span>
+        <span class="settings-label">Depth Map</span>
         <div class="settings-control settings-control-end">
           <button class="button button-small" id="settingsInstallDepthBtn" onclick="ToolsPanel.installPack('depth')">Install</button>
+          <label class="custom-checkbox" title="Show Depth Map in AI Tools" style="margin-left:8px">
+            <input type="checkbox" id="settingsEnableDepth" onchange="ToolsPanel.toggleTool('depth', this.checked)">
+            <span class="checkmark"></span>
+          </label>
         </div>
       </div>
       <div class="settings-row settings-row-inline">
-        <span class="settings-label">Upscaling Pack</span>
+        <span class="settings-label">Upscaling</span>
         <div class="settings-control settings-control-end">
           <button class="button button-small" id="settingsInstallUpscaleBtn" onclick="ToolsPanel.installPack('upscale')">Install</button>
+          <label class="custom-checkbox" title="Show Upscaling in AI Tools" style="margin-left:8px">
+            <input type="checkbox" id="settingsEnableUpscale" onchange="ToolsPanel.toggleTool('upscale', this.checked)">
+            <span class="checkmark"></span>
+          </label>
         </div>
       </div>
     </div>

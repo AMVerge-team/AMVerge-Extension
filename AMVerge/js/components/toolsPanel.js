@@ -21,6 +21,7 @@
       this._loadPrefs();
       this.setMode(this._mode);
       this.refreshPackStatus();
+      this.syncVisibility();
       if (window.VideoPlayer && window.VideoPlayer.create) {
         this._player = window.VideoPlayer.create({
           wrapper: 'toolsPlayer',
@@ -128,6 +129,61 @@
       this._packStatus.upscale = window.AiToolsHandler.checkPackInstalled('upscale');
       this._updatePackBanner();
       this._updateSettingsPackBadges();
+      this.syncVisibility();
+    },
+
+    getEnabledTools: function () {
+      var s = (window.App && window.App.settings) ? window.App.settings : {};
+      return {
+        depth: s.depthPassEnabled === true,
+        upscale: s.upscalePassEnabled === true
+      };
+    },
+
+    toggleTool: function (kind, enabled) {
+      if (!window.App || !window.App.settings) return;
+      var key = kind === 'upscale' ? 'upscalePassEnabled' : 'depthPassEnabled';
+      window.App.settings[key] = !!enabled;
+      if (window.StorageManager && window.StorageManager.saveSettings) {
+        window.StorageManager.saveSettings(window.App.settings);
+      }
+      this.syncVisibility();
+      if (enabled && this._packStatus[kind] === false) {
+        this.installPack(kind);
+      }
+    },
+
+    syncVisibility: function () {
+      var enabled = this.getEnabledTools();
+      var anyEnabled = enabled.depth || enabled.upscale;
+      var bothEnabled = enabled.depth && enabled.upscale;
+
+      var sidebarBtn = document.getElementById('sidebarToolsBtn');
+      if (sidebarBtn) sidebarBtn.style.display = anyEnabled ? '' : 'none';
+
+      var depthBtn = document.getElementById('toolsModeDepth');
+      var upBtn = document.getElementById('toolsModeUpscale');
+      if (depthBtn) depthBtn.style.display = enabled.depth ? '' : 'none';
+      if (upBtn) upBtn.style.display = enabled.upscale ? '' : 'none';
+
+      var toggleGroup = depthBtn ? depthBtn.parentNode : null;
+      if (toggleGroup && toggleGroup.classList && toggleGroup.classList.contains('tools-mode-toggle')) {
+        toggleGroup.style.display = bothEnabled ? '' : 'none';
+      }
+
+      if (!anyEnabled) {
+        var toolsPage = document.getElementById('page-tools');
+        if (toolsPage && toolsPage.classList.contains('active') && window.App && window.App.goHome) {
+          window.App.goHome();
+        }
+        return;
+      }
+
+      if (this._mode === 'depth' && !enabled.depth) {
+        this.setMode('upscale');
+      } else if (this._mode === 'upscale' && !enabled.upscale) {
+        this.setMode('depth');
+      }
     },
 
     _updatePackBanner: function () {
