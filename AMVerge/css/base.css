@@ -85,6 +85,11 @@ select,
 textarea {
   font-family: inherit;
 }
+
+.amverge-wordmark,
+.amverge-wordmark-mini {
+  font-family: 'Jersey 10', system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
 :focus-visible { outline: none; }
 /* controls read as text, not display type, so they take Arial like descriptions do */
 input, select, textarea, button { font-family: var(--font-ui); letter-spacing: 0; }
