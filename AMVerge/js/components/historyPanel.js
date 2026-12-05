@@ -10,7 +10,10 @@
     init: function (app) {
       this.app = app;
       this._runs = this._dedupe(window.StorageManager.loadHistory());
-      this.syncFromDesktopApp();
+      var s = this;
+      setTimeout(function () {
+        s.syncFromDesktopApp();
+      }, 50);
       this.startAutoSync();
     },
 

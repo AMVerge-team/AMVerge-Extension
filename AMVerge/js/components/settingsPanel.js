@@ -187,7 +187,6 @@
       for (var i = 0; i < presetItems.length; i++) {
         presetItems[i].classList.toggle('active', presetItems[i].dataset.color.toLowerCase() === color.toLowerCase());
       }
-      this.updateCacheUsage();
     },
 
     updateCacheUsage: function () {
