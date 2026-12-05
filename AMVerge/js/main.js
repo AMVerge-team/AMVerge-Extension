@@ -117,7 +117,7 @@
       }
       var importBtn = document.getElementById('importToAeBtn');
       if (importBtn) {
-        importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> Import Selected to Pr';
+        importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg><span>Import Selected to Pr</span>';
       }
     },
 

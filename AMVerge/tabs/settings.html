@@ -76,7 +76,7 @@
 
     <div class="settings-tab-pane" data-settings-tab="appearance">
     <div class="settings-group">
-      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-video"/></svg> Appearance &amp; Background</h3>
+      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-palette"/></svg> Appearance &amp; Background</h3>
       <div class="settings-row settings-row-inline">
         <span class="settings-label">Accent &amp; Theme</span>
         <div class="settings-control">
@@ -106,7 +106,7 @@
         <span class="settings-label">Background Media</span>
         <div class="settings-control" style="display:flex">
           <button class="button button-small" onclick="App.pickBackgroundMedia()">
-            <svg class="icon"><use href="#icon-folder"/></svg> <span id="bgMediaBtnLabel">Upload</span>
+            <svg class="icon"><use href="#icon-upload"/></svg> <span id="bgMediaBtnLabel">Upload</span>
           </button>
           <button class="button button-small button-danger" id="clearBgMediaBtn" onclick="App.clearBackgroundMedia()" style="display:none">
             <svg class="icon"><use href="#icon-trash"/></svg><span>Clear</span>
@@ -150,7 +150,7 @@
 
       <div style="margin-top:6px">
         <button class="button button-danger" onclick="App.resetThemeToDefaults()">
-          <svg class="icon"><use href="#icon-trash"/></svg><span>Reset Appearance Defaults</span>
+          <svg class="icon"><use href="#icon-reset"/></svg><span>Reset Appearance Defaults</span>
         </button>
       </div>
     </div>
@@ -206,8 +206,8 @@
       </div>
       <p class="sys-interpreter" id="sysInterpreter"></p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap">
-        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg><span>Run Diagnostics</span></button>
-        <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-trash"/></svg><span>Reset to Setup</span></button>
+        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run Diagnostics</span></button>
+        <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset to Setup</span></button>
       </div>
     </div>
     </div>
