@@ -16,12 +16,15 @@
     _lastOutput: '',
     _player: null,
     _packStatus: { depth: null, upscale: null },
+    _gpuInfo: null,
+    _hasSavedPrefs: false,
 
     init: function () {
       this._loadPrefs();
       this.setMode(this._mode);
       this.refreshPackStatus();
       this.syncVisibility();
+      this.detectGpu();
       if (window.VideoPlayer && window.VideoPlayer.create) {
         this._player = window.VideoPlayer.create({
           wrapper: 'toolsPlayer',
@@ -58,11 +61,16 @@
     _loadPrefs: function () {
       try {
         var raw = window.Storage && window.Storage.get ? window.Storage.get(PREFS_KEY) : localStorage.getItem(PREFS_KEY);
-        if (!raw) return;
+        if (!raw) {
+          this._hasSavedPrefs = false;
+          this._setVal('toolsDepthColormap', 'grayscale');
+          return;
+        }
+        this._hasSavedPrefs = true;
         var prefs = typeof raw === 'string' ? JSON.parse(raw) : raw;
         if (prefs.mode === 'upscale' || prefs.mode === 'depth') this._mode = prefs.mode;
-        this._setVal('toolsDepthEncoder', prefs.depthEncoder || 'vitl');
-        this._setVal('toolsDepthColormap', prefs.depthGrayscale ? 'grayscale' : (prefs.depthColormap || 'inferno'));
+        this._setVal('toolsDepthEncoder', prefs.depthEncoder || 'vits');
+        this._setVal('toolsDepthColormap', prefs.depthGrayscale ? 'grayscale' : (prefs.depthColormap || 'grayscale'));
         this._setVal('toolsUpscaleModel', prefs.upscaleModel || 'fallin_soft');
         this._setVal('toolsUpscalePreset', prefs.upscalePreset || 'high');
       } catch (e) {}
@@ -71,14 +79,112 @@
     savePrefs: function () {
       var prefs = {
         mode: this._mode,
-        depthEncoder: this._getVal('toolsDepthEncoder', 'vitl'),
-        depthColormap: this._getVal('toolsDepthColormap', 'inferno'),
+        depthEncoder: this._getVal('toolsDepthEncoder', 'vits'),
+        depthColormap: this._getVal('toolsDepthColormap', 'grayscale'),
         upscaleModel: this._getVal('toolsUpscaleModel', 'fallin_soft'),
         upscalePreset: this._getVal('toolsUpscalePreset', 'high')
       };
       try {
         localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        this._hasSavedPrefs = true;
       } catch (e) {}
+      this._updateVramWarning();
+    },
+
+    _getRecommendedForGpu: function (gpu) {
+      var vram = gpu && gpu.vramGb !== null && gpu.vramGb !== undefined ? gpu.vramGb : 4;
+      if (vram <= 0) {
+        return { depthEncoder: 'vits', upscaleModel: 'shufflecugan', upscalePreset: 'fast', tier: 'CPU' };
+      }
+      if (vram <= 4.5) {
+        return { depthEncoder: 'vits', upscaleModel: 'shufflecugan', upscalePreset: 'balanced', tier: 'Low VRAM' };
+      }
+      if (vram <= 7.5) {
+        return { depthEncoder: 'vitb', upscaleModel: 'fallin_soft', upscalePreset: 'high', tier: 'Mid VRAM' };
+      }
+      return { depthEncoder: 'vitl', upscaleModel: 'fallin_soft', upscalePreset: 'high', tier: 'High VRAM' };
+    },
+
+    detectGpu: function () {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess || !fs.childProcess.execFile) return;
+      var s = this;
+      try {
+        fs.childProcess.execFile(
+          'nvidia-smi',
+          ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits'],
+          { timeout: 2500, windowsHide: true },
+          function (err, stdout) {
+            if (!err && stdout) {
+              var line = String(stdout).trim().split(/\r?\n/)[0] || '';
+              var parts = line.split(',');
+              if (parts.length >= 2) {
+                var name = parts[0].trim();
+                var vramMb = parseFloat(parts[1].trim());
+                var vramGb = isNaN(vramMb) ? null : Math.round((vramMb / 1024) * 10) / 10;
+                s._gpuInfo = { name: name, vramGb: vramGb };
+                s._renderGpuAdvisor();
+                return;
+              }
+            }
+            s._gpuInfo = { name: 'CPU / Integrated GPU', vramGb: 0 };
+            s._renderGpuAdvisor();
+          }
+        );
+      } catch (e) {}
+    },
+
+    _renderGpuAdvisor: function () {
+      var bar = document.getElementById('toolsGpuBar');
+      var lbl = document.getElementById('toolsGpuLabel');
+      if (!this._gpuInfo || !bar || !lbl) return;
+      var txt = this._gpuInfo.name;
+      if (this._gpuInfo.vramGb && this._gpuInfo.vramGb > 0) {
+        txt += ' (' + this._gpuInfo.vramGb.toFixed(1) + ' GB VRAM)';
+      }
+      lbl.textContent = txt;
+      bar.style.display = '';
+      if (!this._hasSavedPrefs) {
+        this.applyRecommendedSettings(true);
+      } else {
+        this._updateVramWarning();
+      }
+    },
+
+    applyRecommendedSettings: function (silent) {
+      var rec = this._getRecommendedForGpu(this._gpuInfo);
+      this._setVal('toolsDepthEncoder', rec.depthEncoder);
+      this._setVal('toolsDepthColormap', 'grayscale');
+      this._setVal('toolsUpscaleModel', rec.upscaleModel);
+      this._setVal('toolsUpscalePreset', rec.upscalePreset);
+      if (window.CustomSelect) {
+        var ids = ['toolsDepthEncoder', 'toolsDepthColormap', 'toolsUpscaleModel', 'toolsUpscalePreset'];
+        for (var i = 0; i < ids.length; i++) {
+          var sel = document.getElementById(ids[i]);
+          if (sel) window.CustomSelect.syncLabel(sel);
+        }
+      }
+      this.savePrefs();
+      if (!silent) {
+        this._toast('Applied recommended settings for ' + (this._gpuInfo ? this._gpuInfo.name : 'your GPU'), 'success');
+      }
+    },
+
+    _updateVramWarning: function () {
+      var box = document.getElementById('toolsVramWarn');
+      var msg = document.getElementById('toolsVramWarnMsg');
+      if (!box || !msg || !this._gpuInfo) return;
+      var vram = this._gpuInfo.vramGb;
+      var enc = this._getVal('toolsDepthEncoder', 'vits');
+      if (this._mode === 'depth' && vram !== null && vram <= 4.5 && enc === 'vitl') {
+        msg.textContent = 'Large (vitl) needs ~6 GB VRAM and can crash on ' + (vram > 0 ? vram.toFixed(1) + ' GB GPUs' : 'CPU') + '. Small (vits) is recommended.';
+        box.style.display = '';
+      } else if (this._mode === 'depth' && vram === 0 && enc === 'vitb') {
+        msg.textContent = 'Base (vitb) is very slow on CPU. Small (vits) is recommended.';
+        box.style.display = '';
+      } else {
+        box.style.display = 'none';
+      }
     },
 
     _getVal: function (id, fallback) {
