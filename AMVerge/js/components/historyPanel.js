@@ -223,6 +223,7 @@
       this._runs = this._runs.filter(function (r) { return !s._samePath(r.outputDir, outputDir); });
       this._runs.unshift(run);
       window.StorageManager.saveHistory(this._runs);
+      this._invalidateUsage();
       return run;
     },
 
@@ -244,6 +245,50 @@
         total += window.FileSystem.getFolderSizeBytes(dir);
       }
       return total;
+    },
+
+    _cacheUsageCache: { at: 0, bytes: -1 },
+    CACHE_USAGE_TTL_MS: 10000,
+
+    getCacheUsageBytesAsync: function (done, force) {
+      var s = this;
+      var now = Date.now();
+      if (!force && this._cacheUsageCache.bytes >= 0 && (now - this._cacheUsageCache.at) < this.CACHE_USAGE_TTL_MS) {
+        setTimeout(function () { done(s._cacheUsageCache.bytes); }, 0);
+        return;
+      }
+      var fs = window.FileSystem;
+      if (!fs || typeof fs.getFolderSizeBytesAsync !== 'function') {
+        done(this.getCacheUsageBytes());
+        return;
+      }
+      this._runs = window.StorageManager.loadHistory();
+      var seen = [];
+      var dirs = [];
+      for (var i = 0; i < this._runs.length; i++) {
+        var dir = this._runs[i].outputDir;
+        if (!dir) continue;
+        var alreadyCounted = false;
+        for (var j = 0; j < seen.length; j++) {
+          if (this._samePath(seen[j], dir)) { alreadyCounted = true; break; }
+        }
+        if (alreadyCounted) continue;
+        seen.push(dir);
+        dirs.push(dir);
+      }
+      var total = 0;
+      var next = function (k) {
+        if (k >= dirs.length) {
+          s._cacheUsageCache = { at: Date.now(), bytes: total };
+          done(total);
+          return;
+        }
+        fs.getFolderSizeBytesAsync(dirs[k], function (bytes) {
+          total += bytes || 0;
+          next(k + 1);
+        });
+      };
+      next(0);
     },
 
     /** checks whether cached episodes exceed maxCacheGB (0 = unlimited). Never deletes files. */
@@ -648,6 +693,7 @@
         }
       }
       window.StorageManager.saveHistory(this._runs);
+      this._invalidateUsage();
       this.render();
       this._closeIfOpen([outputDir]);
       window.showToast('Run deleted', 'info');
@@ -677,8 +723,18 @@
         seen.push(dir);
         out.push(runs[i]);
       }
-      if (out.length !== runs.length) window.StorageManager.saveHistory(out);
+      if (out.length !== runs.length) {
+        window.StorageManager.saveHistory(out);
+        this._invalidateUsage();
+      }
       return out;
+    },
+
+    _invalidateUsage: function () {
+      this._cacheUsageCache = { at: 0, bytes: -1 };
+      if (window.FileSystem && typeof window.FileSystem.invalidateFolderSizes === 'function') {
+        window.FileSystem.invalidateFolderSizes();
+      }
     },
 
     _samePath: function (a, b) {
@@ -743,6 +799,7 @@
       var cleared = runs.length;
       this._runs = [];
       window.StorageManager.saveHistory(this._runs);
+      this._invalidateUsage();
       this.render();
       this._closeIfOpen(dirs);
 

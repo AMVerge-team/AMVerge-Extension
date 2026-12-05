@@ -123,6 +123,64 @@
       return total;
     },
 
+    _folderSizeCache: {},
+    FOLDER_SIZE_TTL_MS: 10000,
+
+    getFolderSizeBytesAsync: function (folderPath, done) {
+      var self = this;
+      var cached = this._folderSizeCache[folderPath];
+      var now = Date.now();
+      if (cached && (now - cached.at) < this.FOLDER_SIZE_TTL_MS) {
+        setTimeout(function () { done(cached.bytes); }, 0);
+        return;
+      }
+      if (!fs || !folderPath) {
+        done(0);
+        return;
+      }
+      try {
+        if (!fs.existsSync(folderPath)) {
+          done(0);
+          return;
+        }
+      } catch (e) {
+        done(0);
+        return;
+      }
+      var total = 0;
+      var pending = [folderPath];
+      var step = function () {
+        var budget = 300;
+        while (pending.length > 0 && budget > 0) {
+          var cur = pending.pop();
+          var st;
+          try { st = fs.lstatSync(cur); } catch (e) { continue; }
+          budget--;
+          if (st.isSymbolicLink()) continue;
+          if (!st.isDirectory()) {
+            if (st.isFile()) total += st.size || 0;
+            continue;
+          }
+          var entries;
+          try { entries = fs.readdirSync(cur); } catch (e) { continue; }
+          for (var i = 0; i < entries.length; i++) {
+            pending.push(path.join(cur, entries[i]));
+          }
+        }
+        if (pending.length > 0) {
+          setTimeout(step, 4);
+          return;
+        }
+        self._folderSizeCache[folderPath] = { at: Date.now(), bytes: total };
+        done(total);
+      };
+      setTimeout(step, 0);
+    },
+
+    invalidateFolderSizes: function () {
+      this._folderSizeCache = {};
+    },
+
     formatBytes: function (bytes) {
       if (!bytes || bytes <= 0) return '0 MB';
       var gb = bytes / (1024 * 1024 * 1024);

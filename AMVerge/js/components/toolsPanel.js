@@ -16,6 +16,7 @@
     _lastOutput: '',
     _player: null,
     _packStatus: { depth: null, upscale: null },
+    _packRunId: 0,
 
     init: function () {
       this._loadPrefs();
@@ -123,10 +124,40 @@
       this._updatePackBanner();
     },
 
-    refreshPackStatus: function () {
-      if (!window.AiToolsHandler) return;
-      this._packStatus.depth = window.AiToolsHandler.checkPackInstalled('depth');
-      this._packStatus.upscale = window.AiToolsHandler.checkPackInstalled('upscale');
+    refreshPackStatus: function (force, onDone) {
+      if (!window.AiToolsHandler) {
+        if (onDone) onDone();
+        return;
+      }
+      if (typeof window.AiToolsHandler.checkPackInstalledAsync !== 'function') {
+        this._packStatus.depth = window.AiToolsHandler.checkPackInstalled('depth');
+        this._packStatus.upscale = window.AiToolsHandler.checkPackInstalled('upscale');
+        this._applyPackStatus();
+        if (onDone) onDone();
+        return;
+      }
+      var s = this;
+      var runId = ++this._packRunId;
+      var pending = 2;
+      var settle = function (fresh) {
+        pending--;
+        if (pending > 0) return;
+        if (fresh) s._applyPackStatus();
+        if (onDone) onDone();
+      };
+      window.AiToolsHandler.checkPackInstalledAsync('depth', function (value) {
+        if (runId !== s._packRunId) { settle(false); return; }
+        s._packStatus.depth = value;
+        settle(true);
+      }, force);
+      window.AiToolsHandler.checkPackInstalledAsync('upscale', function (value) {
+        if (runId !== s._packRunId) { settle(false); return; }
+        s._packStatus.upscale = value;
+        settle(true);
+      }, force);
+    },
+
+    _applyPackStatus: function () {
       this._updatePackBanner();
       this._updateSettingsPackBadges();
       this.syncVisibility();
@@ -227,7 +258,7 @@
         note: 'Shared with AMVerge Desktop. Model weights download automatically on first run.',
         job: { extras: [kind], gpu: true },
         onFinished: function (ok) {
-          s.refreshPackStatus();
+          s.refreshPackStatus(true);
           if (ok && typeof onDone === 'function') onDone();
         }
       });
@@ -280,12 +311,13 @@
         return;
       }
       var s = this;
-      this.refreshPackStatus();
-      if (!this._packStatus[this._mode]) {
-        this.installPack(this._mode, function () { s._prepareAndRun(); });
-        return;
-      }
-      this._prepareAndRun();
+      this.refreshPackStatus(false, function () {
+        if (!s._packStatus[s._mode]) {
+          s.installPack(s._mode, function () { s._prepareAndRun(); });
+          return;
+        }
+        s._prepareAndRun();
+      });
     },
 
     _prepareAndRun: function () {

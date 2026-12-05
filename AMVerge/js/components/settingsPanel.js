@@ -52,8 +52,8 @@
         window.ToolsPanel.refreshPackStatus();
       }
       if (this._activeSubTab === 'storage') {
-        this.updateCacheUsage();
-        this.refreshStorageBreakdown();
+        this.updateCacheUsage(false);
+        this.refreshStorageBreakdown(false);
       }
     },
 
@@ -190,111 +190,109 @@
       this.updateCacheUsage();
     },
 
-    updateCacheUsage: function () {
+    updateCacheUsage: function (force) {
       var label = document.getElementById('cacheUsageLabel');
       var bar = document.getElementById('cacheUsageBar');
       var fill = document.getElementById('cacheUsageFill');
-      if (!label || !window.HistoryPanel || !window.HistoryPanel.getCacheUsageBytes) return;
-      try {
-        var usedBytes = window.HistoryPanel.getCacheUsageBytes();
-        var usedGB = usedBytes / (1024 * 1024 * 1024);
-        var limitGB = (window.App && window.App.settings && window.App.settings.maxCacheGB !== undefined)
-          ? Number(window.App.settings.maxCacheGB)
-          : 20;
-        var usedText = usedGB < 0.01 && usedBytes > 0 ? '<0.01 GB' : usedGB.toFixed(2) + ' GB';
-        if (limitGB > 0) {
-          label.textContent = usedText + ' / ' + limitGB + ' GB';
-          if (bar && fill) {
-            var pct = Math.min(100, Math.round((usedGB / limitGB) * 100));
-            bar.style.display = '';
-            fill.style.width = pct + '%';
-            fill.classList.toggle('full', pct >= 95);
-            fill.classList.toggle('warn', pct >= 75 && pct < 95);
+      if (!label || !window.HistoryPanel) return;
+      var render = function (usedBytes) {
+        try {
+          var usedGB = usedBytes / (1024 * 1024 * 1024);
+          var limitGB = (window.App && window.App.settings && window.App.settings.maxCacheGB !== undefined)
+            ? Number(window.App.settings.maxCacheGB)
+            : 20;
+          var usedText = usedGB < 0.01 && usedBytes > 0 ? '<0.01 GB' : usedGB.toFixed(2) + ' GB';
+          if (limitGB > 0) {
+            label.textContent = usedText + ' / ' + limitGB + ' GB';
+            if (bar && fill) {
+              var pct = Math.min(100, Math.round((usedGB / limitGB) * 100));
+              bar.style.display = '';
+              fill.style.width = pct + '%';
+              fill.classList.toggle('full', pct >= 95);
+              fill.classList.toggle('warn', pct >= 75 && pct < 95);
+            }
+          } else {
+            label.textContent = usedText + ' used';
+            if (bar) bar.style.display = 'none';
           }
-        } else {
-          label.textContent = usedText + ' used';
-          if (bar) bar.style.display = 'none';
+        } catch (e) {}
+      };
+      try {
+        if (window.HistoryPanel.getCacheUsageBytesAsync) {
+          window.HistoryPanel.getCacheUsageBytesAsync(render, force);
+        } else if (window.HistoryPanel.getCacheUsageBytes) {
+          render(window.HistoryPanel.getCacheUsageBytes());
         }
       } catch (e) {}
     },
 
-    _scanModelFiles: function () {
+    _modelsCache: { at: 0, models: null },
+    MODELS_CACHE_TTL_MS: 10000,
+
+    _scanModelFilesAsync: function (done, force) {
+      var s = this;
+      var now = Date.now();
+      if (!force && this._modelsCache.models && (now - this._modelsCache.at) < this.MODELS_CACHE_TTL_MS) {
+        setTimeout(function () { done(s._modelsCache.models); }, 0);
+        return;
+      }
       var fs = window.FileSystem;
-      if (!fs || !fs.fs || !fs.path || !fs.getRuntimeRoots) return [];
-      var roots = fs.getRuntimeRoots();
+      if (!fs || !fs.fs || !fs.path || !fs.getRuntimeRoots) { done([]); return; }
       var exts = { '.pth': 1, '.pt': 1, '.onnx': 1, '.safetensors': 1, '.ckpt': 1, '.bin': 1 };
       var subDirs = ['models', 'cache', 'weights', 'checkpoints', 'hf_cache', 'torch'];
       var found = [];
       var seen = {};
-
-      var walk = function (dir, depth) {
-        if (depth > 4 || !dir || !fs.fileExists(dir)) return;
-        var entries;
-        try { entries = fs.fs.readdirSync(dir); } catch (e) { return; }
-        for (var i = 0; i < entries.length; i++) {
-          var full = fs.path.join(dir, entries[i]);
-          var stat;
-          try { stat = fs.fs.statSync(full); } catch (e) { continue; }
-          if (stat.isDirectory()) {
-            walk(full, depth + 1);
-          } else if (stat.isFile() && stat.size >= 1024 * 1024) {
-            var ext = fs.path.extname(entries[i]).toLowerCase();
-            if (exts[ext] && !seen[full]) {
-              seen[full] = true;
-              found.push({ name: entries[i], path: full, size: stat.size });
-            }
-          }
-        }
-      };
-
+      var stack = [];
+      var roots = fs.getRuntimeRoots();
       for (var r = 0; r < roots.length; r++) {
-        for (var s = 0; s < subDirs.length; s++) {
-          walk(fs.path.join(roots[r], subDirs[s]), 0);
+        for (var d = 0; d < subDirs.length; d++) {
+          stack.push({ path: fs.path.join(roots[r], subDirs[d]), name: subDirs[d], depth: 0 });
         }
       }
-      found.sort(function (a, b) { return b.size - a.size; });
-      return found;
-    },
-
-    _walkSizeAsync: function (dirPath, done) {
-      var fs = window.FileSystem;
-      if (!fs || !fs.fs || !fs.path || !dirPath || !fs.fileExists(dirPath)) {
-        done(0);
-        return;
-      }
-      var total = 0;
-      var queue = [dirPath];
       var step = function () {
-        var processed = 0;
-        while (queue.length > 0 && processed < 40) {
-          var cur = queue.pop();
-          processed++;
-          var entries;
-          try { entries = fs.fs.readdirSync(cur); } catch (e) { continue; }
-          for (var i = 0; i < entries.length; i++) {
-            var full = fs.path.join(cur, entries[i]);
-            var st;
-            try { st = fs.fs.lstatSync(full); } catch (e) { continue; }
-            if (st.isSymbolicLink()) continue;
-            if (st.isDirectory()) {
-              queue.push(full);
-            } else if (st.isFile()) {
-              total += st.size;
+        var budget = 300;
+        while (stack.length > 0 && budget > 0) {
+          var item = stack.pop();
+          var st;
+          try { st = fs.fs.statSync(item.path); } catch (e) { continue; }
+          budget--;
+          if (st.isFile()) {
+            if (st.size >= 1024 * 1024) {
+              var ext = fs.path.extname(item.name).toLowerCase();
+              if (exts[ext] && !seen[item.path]) {
+                seen[item.path] = true;
+                found.push({ name: item.name, path: item.path, size: st.size });
+              }
             }
+            continue;
+          }
+          if (!st.isDirectory() || item.depth > 4) continue;
+          var entries;
+          try { entries = fs.fs.readdirSync(item.path); } catch (e) { continue; }
+          for (var i = 0; i < entries.length; i++) {
+            stack.push({ path: fs.path.join(item.path, entries[i]), name: entries[i], depth: item.depth + 1 });
           }
         }
-        if (queue.length > 0) {
+        if (stack.length > 0) {
           setTimeout(step, 4);
-        } else {
-          done(total);
+          return;
         }
+        found.sort(function (a, b) { return b.size - a.size; });
+        s._modelsCache = { at: Date.now(), models: found };
+        done(found);
       };
       setTimeout(step, 0);
     },
 
+    _walkSizeAsync: function (dirPath, done) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.getFolderSizeBytesAsync) { done(0); return; }
+      fs.getFolderSizeBytesAsync(dirPath, done);
+    },
+
     _storageRunId: 0,
 
-    refreshStorageBreakdown: function () {
+    refreshStorageBreakdown: function (force) {
       var fs = window.FileSystem;
       if (!fs || !fs.formatBytes) return;
       var s = this;
@@ -307,16 +305,7 @@
       setTxt('storageTotalLabel', 'Calculating...');
 
       var episodesBytes = 0;
-      try {
-        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytes) {
-          episodesBytes += window.HistoryPanel.getCacheUsageBytes();
-        }
-      } catch (e) {}
-
-      var models = this._scanModelFiles();
       var modelsBytes = 0;
-      for (var m = 0; m < models.length; m++) modelsBytes += models[m].size;
-      this._renderModels(models);
 
       var appEpDir = fs.getAppEpisodesStorageDir ? fs.getAppEpisodesStorageDir() : null;
       var pyenvDir = null;
@@ -347,12 +336,34 @@
         setPct('storageSegModels', modelsBytes);
       };
 
-      s._walkSizeAsync(appEpDir, function (appEpBytes) {
+      var afterModels = function (models) {
         if (runId !== s._storageRunId) return;
-        s._walkSizeAsync(pyenvDir, function (runtimeBytes) {
-          finish(appEpBytes, runtimeBytes);
+        for (var m = 0; m < models.length; m++) modelsBytes += models[m].size;
+        s._renderModels(models);
+        s._walkSizeAsync(appEpDir, function (appEpBytes) {
+          if (runId !== s._storageRunId) return;
+          s._walkSizeAsync(pyenvDir, function (runtimeBytes) {
+            finish(appEpBytes, runtimeBytes);
+          });
         });
-      });
+      };
+
+      var afterEpisodes = function (epBytes) {
+        if (runId !== s._storageRunId) return;
+        episodesBytes = epBytes || 0;
+        s._scanModelFilesAsync(afterModels, force);
+      };
+
+      try {
+        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytesAsync) {
+          window.HistoryPanel.getCacheUsageBytesAsync(afterEpisodes, force);
+          return;
+        }
+        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytes) {
+          episodesBytes = window.HistoryPanel.getCacheUsageBytes();
+        }
+      } catch (e) {}
+      afterEpisodes(episodesBytes);
     },
 
     _renderModels: function (models) {
@@ -386,7 +397,7 @@
       if (window.showToast) {
         window.showToast(ok ? 'Model weights deleted' : 'Could not delete model file', ok ? 'success' : 'error');
       }
-      this.refreshStorageBreakdown();
+      this.refreshStorageBreakdown(true);
     },
 
     onUiRadiusChange: function (val) {

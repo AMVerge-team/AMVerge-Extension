@@ -35,6 +35,42 @@
       return rt._ask(py, expr) === 'True';
     },
 
+    _packCheckCache: {},
+    PACK_CHECK_TTL_MS: 30000,
+
+    checkPackInstalledAsync: function (kind, done, force) {
+      var s = this;
+      var cached = this._packCheckCache[kind];
+      var now = Date.now();
+      if (!force && cached && (now - cached.at) < this.PACK_CHECK_TTL_MS) {
+        setTimeout(function () { done(cached.value); }, 0);
+        return;
+      }
+      var rt = window.AmvergeRuntime;
+      if (!rt || typeof rt._askAsync !== 'function' || typeof rt._ask !== 'function') {
+        done(this.checkPackInstalled(kind));
+        return;
+      }
+      var py = rt.pythonIn(rt.runtimeDir());
+      if (!py || !window.FileSystem || !window.FileSystem.fileExists(py)) {
+        done(false);
+        return;
+      }
+      var modules = kind === 'upscale'
+        ? ['torch', 'cv2', 'spandrel']
+        : ['torch', 'torchvision', 'cv2'];
+      var expr = 'import importlib.util as u; print(all(u.find_spec(m) is not None for m in ' + JSON.stringify(modules) + '))';
+      rt._askAsync(py, expr, function (out) {
+        var value = out === 'True';
+        s._packCheckCache[kind] = { at: Date.now(), value: value };
+        done(value);
+      });
+    },
+
+    invalidatePackChecks: function () {
+      this._packCheckCache = {};
+    },
+
     /** Build a collision-free output path that stays under Windows MAX_PATH (260 chars). */
     uniqueOutputPath: function (inputPath, suffix, outputDir) {
       var fs = window.FileSystem;
