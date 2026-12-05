@@ -2,7 +2,7 @@
 <html data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: file:; media-src 'self' file:; connect-src 'self' https://cc-api-data.adobe.io;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: file: https://github.com https://avatars.githubusercontent.com; media-src 'self' file:; connect-src 'self' https://cc-api-data.adobe.io https://api.github.com https://raw.githubusercontent.com;">
   <title>AMVerge</title>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/home.css">
@@ -58,6 +58,8 @@
       <symbol id="icon-pulse" viewBox="0 0 256 256"><path fill="currentColor" d="M240,128a8,8,0,0,1-8,8H204.94l-37.78,75.58A8,8,0,0,1,160,216h-.4a8,8,0,0,1-7.08-5.14L95.35,60.76,63.28,131.31A8,8,0,0,1,56,136H24a8,8,0,0,1,0-16H50.85L88.72,36.69a8,8,0,0,1,14.76.46l57.51,151,31.85-63.71A8,8,0,0,1,200,120h32A8,8,0,0,1,240,128Z"/></symbol>
       <symbol id="icon-folder-open" viewBox="0 0 256 256"><path fill="currentColor" d="M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z"/></symbol>
       <symbol id="icon-play-circle" viewBox="0 0 256 256"><path fill="currentColor" d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm36.44-94.66-48-32A8,8,0,0,0,104,96v64a8,8,0,0,0,12.44,6.66l48-32a8,8,0,0,0,0-13.32ZM120,145.05V111l25.58,17Z"/></symbol>
+      <symbol id="icon-github" viewBox="0 0 256 256"><path fill="currentColor" d="M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"/></symbol>
+      <symbol id="icon-discord" viewBox="0 0 24 24"><path fill="currentColor" d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></symbol>
     </defs>
   </svg>
 
@@ -192,59 +194,89 @@
     </div>
   </div>
 
-  <div id="aboutModal" class="modal-overlay" style="display:none">
-    <div class="modal-content modal-large">
-      <button class="modal-close-btn" aria-label="Close"
-              onclick="document.getElementById('aboutModal').style.display='none'">
-        <svg class="icon"><use href="#icon-x"/></svg>
+  <div id="aboutModal" class="about-drawer" aria-hidden="true">
+    <div class="about-drawer-header">
+      <button type="button" class="button button-small settings-back-btn" onclick="App.closeAbout()" title="Back (Esc)">
+        <svg class="icon"><use href="#icon-chevron-left"/></svg><span>Back</span>
       </button>
+      <span class="settings-drawer-title"><svg class="icon"><use href="#icon-info"/></svg> About</span>
+    </div>
 
-      <div class="about-header">
-        <span class="amverge-wordmark amverge-wordmark-mini about-wordmark"><span class="wm-accent">AMV</span></span>
-        <div>
-          <h2 class="about-title">AMVerge Extension</h2>
-          <p class="about-tagline">Scene Detection &amp; Direct Layer Import</p>
+    <div class="about-drawer-body">
+      <div class="about-hero-card">
+        <div class="about-hero-top">
+          <span class="amverge-wordmark about-hero-wordmark"><span class="wm-accent">AMV</span>erge</span>
+          <span class="about-version-pill" id="aboutVersionLabel">v1.2.1</span>
+        </div>
+        <p class="about-hero-tagline">Scene Detection &amp; Direct Layer Import for After Effects</p>
+        <div class="about-hero-actions">
+          <button type="button" class="button button-small" onclick="App.openExternalUrl('https://github.com/AMVerge-team/AMVerge-Extension')" title="Open GitHub repository">
+            <svg class="icon"><use href="#icon-github"/></svg><span>GitHub</span>
+          </button>
+          <button type="button" class="button button-small" onclick="App.openExternalUrl('https://discord.gg/bmXjTgsAaN')" title="Join AMVerge Discord">
+            <svg class="icon"><use href="#icon-discord"/></svg><span>Discord</span>
+          </button>
+          <button type="button" class="button button-small" onclick="App.copyAboutVersion()" title="Copy extension version">
+            <svg class="icon"><use href="#icon-copy"/></svg><span>Copy Version</span>
+          </button>
         </div>
       </div>
 
-      <div class="about-scroll-body">
-        <p>AMVerge gives you a faster, visual way to skim through video files or active comp layers and import clean scenes directly into After Effects.</p>
-        
-        <h4>Benefits</h4>
-        <ul>
-          <li><strong>Visual Grid Browsing:</strong> Skim scenes instantly with live hover video preview.</li>
-          <li><strong>Direct AE Layering:</strong> Import selected clips sequentially into your active composition with automatic scaling.</li>
-          <li><strong>Smart Scene Detection:</strong> Fast keyframe-aligned cuts or AI TransNetV2 deep learning boundary detection.</li>
-          <li><strong>App Cache Sync:</strong> Access your desktop AMVerge cache episodes directly inside AE.</li>
-        </ul>
+      <div class="about-section-title">Quick Guide</div>
+      <div class="about-card">
+        <div class="about-row">
+          <span class="about-row-key">Single Click</span>
+          <span class="about-row-val">Select scene &amp; preview</span>
+        </div>
+        <div class="about-row">
+          <span class="about-row-key">Shift + Click</span>
+          <span class="about-row-val">Range-select multiple clips</span>
+        </div>
+        <div class="about-row">
+          <span class="about-row-key">Import</span>
+          <span class="about-row-val">Add selected clips to active comp</span>
+        </div>
+      </div>
 
-        <h4>Selecting & Importing</h4>
-        <ul>
-          <li><strong>Single Click:</strong> Select clip and load into preview player.</li>
-          <li><strong>Shift + Click:</strong> Range-select between the last clicked clip and current clip.</li>
-          <li><strong>Import Button:</strong> Adds all selected scenes to your AE composition as layered footage items.</li>
-        </ul>
+      <div class="about-section-title">Highlights</div>
+      <div class="about-card">
+        <div class="about-row about-row-stack">
+          <span class="about-row-key">Visual Grid &amp; Hover Preview</span>
+          <span class="about-row-sub">Skim detected scenes instantly with live hover playback.</span>
+        </div>
+        <div class="about-row about-row-stack">
+          <span class="about-row-key">Smart Scene Detection</span>
+          <span class="about-row-sub">Fast keyframe cuts or AI TransNetV2 boundary detection.</span>
+        </div>
+        <div class="about-row about-row-stack">
+          <span class="about-row-key">AMVerge Desktop Sync</span>
+          <span class="about-row-sub">Open episodes and previews synced from your desktop app.</span>
+        </div>
+      </div>
 
-        <h4>Latest Changelog</h4>
+      <div class="about-section-title">Latest Desktop Release</div>
+      <div class="about-card about-changelog-card">
         <div id="aboutChangelogBody" class="about-changelog-body">
           <p class="about-changelog-status">Loading latest release notes...</p>
         </div>
-
-        <h4>Team & Credits</h4>
-        <div class="about-team-list">
-          <div class="about-team-item">
-            <span class="about-team-name">Crptk</span>
-            <span class="about-team-role">Owner of AMVerge</span>
-          </div>
-          <div class="about-team-item">
-            <span class="about-team-name">Moongetsu</span>
-            <span class="about-team-role">Creator of this Extension</span>
-          </div>
-        </div>
       </div>
 
-      <div class="about-footer">
-        <span class="about-version" id="aboutVersionLabel">AMVerge Extension (amverge CLI backend)</span>
+      <div class="about-section-title">Credits</div>
+      <div class="about-card">
+        <div class="about-row about-credit-row" onclick="App.openExternalUrl('https://github.com/crptk')" title="Open Crptk on GitHub">
+          <div class="about-credit-left">
+            <img class="about-avatar" src="https://github.com/crptk.png?size=64" alt="Crptk" onerror="this.style.display='none'">
+            <span class="about-row-key">Crptk</span>
+          </div>
+          <span class="about-row-val">Owner of AMVerge</span>
+        </div>
+        <div class="about-row about-credit-row" onclick="App.openExternalUrl('https://github.com/moongetsu')" title="Open Moongetsu on GitHub">
+          <div class="about-credit-left">
+            <img class="about-avatar" src="https://github.com/moongetsu.png?size=64" alt="Moongetsu" onerror="this.style.display='none'">
+            <span class="about-row-key">Moongetsu</span>
+          </div>
+          <span class="about-row-val">Creator of AMVerge Extension</span>
+        </div>
       </div>
     </div>
   </div>
