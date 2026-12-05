@@ -881,12 +881,13 @@
 .settings-drawer-nav .settings-subtabs {
   display: flex;
   flex-wrap: nowrap;
+  justify-content: space-between;
   margin-bottom: 0;
   padding: 3px;
 }
 
 .settings-drawer-nav .settings-subtab-btn {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   padding: 5px 7px;
   font-size: 10.5px;
   white-space: nowrap;
