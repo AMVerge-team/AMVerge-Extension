@@ -86,6 +86,27 @@
       var entries = document.getElementById('consoleEntries');
       if (!entries) return;
 
+      entries.addEventListener('click', function (ev) {
+        var row = ev.target;
+        while (row && row !== entries && (!row.classList || !row.classList.contains('console-entry'))) {
+          row = row.parentNode;
+        }
+        if (!row || row === entries) return;
+        var text = (row.textContent || '').trim();
+        if (!text) return;
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (window.showToast) window.showToast('Copied log entry', 'info');
+        } catch (err) {}
+      });
+
       var clearBtn = document.getElementById('consoleClearBtn');
       if (clearBtn) {
         clearBtn.addEventListener('click', function () {
@@ -146,10 +167,36 @@
       this._active = false;
     },
 
+    _autoScroll: true,
+
+    toggleAutoScroll: function () {
+      this._autoScroll = !this._autoScroll;
+      var btn = document.getElementById('consoleAutoScrollBtn');
+      if (btn) btn.classList.toggle('active', this._autoScroll);
+      if (this._autoScroll) {
+        var container = document.getElementById('consoleEntries');
+        if (container) container.scrollTop = container.scrollHeight;
+      }
+    },
+
     renderLogContent: function () {
       var container = document.getElementById('consoleEntries');
       if (!container) return;
       var logs = getFilteredLogs();
+
+      var countEl = document.getElementById('consoleCountBadge');
+      if (countEl) countEl.textContent = String(logs.length);
+
+      var errCount = 0;
+      var warnCount = 0;
+      for (var c = 0; c < window.consoleLog.length; c++) {
+        if (window.consoleLog[c].level === 'error') errCount++;
+        else if (window.consoleLog[c].level === 'warn') warnCount++;
+      }
+      var errEl = document.getElementById('consoleErrCount');
+      var warnEl = document.getElementById('consoleWarnCount');
+      if (errEl) errEl.textContent = errCount > 0 ? String(errCount) : '';
+      if (warnEl) warnEl.textContent = warnCount > 0 ? String(warnCount) : '';
 
       if (logs.length === 0) {
         container.innerHTML = '<div class="console-empty"><svg class="icon"><use href="#icon-console"/></svg><span>No log entries match criteria</span></div>';
@@ -161,14 +208,14 @@
       for (var i = start; i < logs.length; i++) {
         var e = logs[i];
         var time = ('0' + e.time.getHours()).slice(-2) + ':' + ('0' + e.time.getMinutes()).slice(-2) + ':' + ('0' + e.time.getSeconds()).slice(-2);
-        html += '<div class="console-entry console-' + e.level + '">' +
+        html += '<div class="console-entry console-' + e.level + '" title="Click to copy entry">' +
           '<span class="console-entry-time">' + time + '</span>' +
           '<span class="console-entry-source">' + escHtmlLog(e.source) + '</span>' +
           '<span class="console-entry-msg">' + escHtmlLog(e.message) + '</span>' +
         '</div>';
       }
       container.innerHTML = html;
-      if (wasAtBottom) {
+      if (this._autoScroll && wasAtBottom) {
         container.scrollTop = container.scrollHeight;
       }
     }
