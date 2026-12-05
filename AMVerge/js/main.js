@@ -728,6 +728,33 @@
     _localSavedState: null,
     _appSavedState: null,
 
+    refreshAppSyncView: function () {
+      if (window.HistoryPanel && window.HistoryPanel.syncFromDesktopApp) {
+        window.HistoryPanel.syncFromDesktopApp();
+      }
+      var list = document.getElementById('appSyncQuickList');
+      if (!list) return;
+      var eps = (window.HistoryPanel && window.HistoryPanel._appEpisodes) ? window.HistoryPanel._appEpisodes.slice(0, 4) : [];
+      if (!eps.length) {
+        list.innerHTML = '';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < eps.length; i++) {
+        var ep = eps[i];
+        var name = ep.videoPath.split('\\').pop().split('/').pop() || ep.videoPath;
+        var safeName = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        var safeManifest = ep.manifestPath ? ep.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '';
+        var safeDir = ep.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        var cnt = ep.sceneCount === 1 ? '1 scene' : ep.sceneCount + ' scenes';
+        html += '<div class="app-sync-ep-row" onclick="HistoryPanel.loadItem(\'' + safeManifest + '\', \'' + safeDir + '\')" title="Open ' + safeName + '">' +
+          '<span class="app-sync-ep-name">' + safeName + '</span>' +
+          '<span class="app-sync-ep-meta">' + cnt + '</span>' +
+        '</div>';
+      }
+      list.innerHTML = html;
+    },
+
     setSourceMode: function (mode) {
       if (this._activeSource === mode) return;
 
@@ -754,6 +781,10 @@
       var pillApp = document.getElementById('sourcePillApp');
       var pillGroup = document.getElementById('sourcePillGroup');
       if (pillGroup) pillGroup.setAttribute('data-source', mode);
+
+      var pageHome = document.getElementById('page-home');
+      if (pageHome) pageHome.setAttribute('data-source', mode);
+      if (mode === 'app') this.refreshAppSyncView();
       if (pillLocal) {
         pillLocal.classList.toggle('active', mode === 'local');
         pillLocal.setAttribute('aria-selected', mode === 'local' ? 'true' : 'false');
