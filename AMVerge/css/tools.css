@@ -83,7 +83,7 @@
 }
 
 .tools-section-label {
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted, #9ca3af);
@@ -171,7 +171,7 @@
   justify-content: space-between;
   align-items: baseline;
   margin-bottom: 4px;
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   line-height: 1.2;
   color: var(--text-muted, #cbd5e1);
@@ -228,7 +228,7 @@
 }
 
 .tools-result-path {
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 12px;
   color: var(--text-primary, #f3f4f6);
   word-break: break-all;
@@ -242,7 +242,7 @@
 .tools-result-actions .button {
   height: 30px;
   padding: 0 14px;
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 

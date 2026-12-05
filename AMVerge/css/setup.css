@@ -55,7 +55,7 @@
 
 .setup-step h2 {
   margin: 0 0 10px;
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 16px;
   font-weight: 700;
   line-height: 1;
@@ -75,7 +75,7 @@
 
 /* calibri: the pixel font is hard to read for version strings and status text */
 #setupCheck h2 {
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 16px;
   font-weight: 700;
 }
@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   padding: 4px 0;
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
 }
 .setup-check-item i, .setup-check-item svg {
@@ -139,7 +139,7 @@
 }
 
 .mode-card-title {
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
@@ -148,7 +148,7 @@
 }
 
 .badge {
-  font-family: Calibri, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0;

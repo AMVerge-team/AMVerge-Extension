@@ -151,6 +151,43 @@
       }
     },
 
+    _askAsync: function (python, code, done) {
+      var fs = window.FileSystem;
+      var finished = false;
+      var finish = function (value) {
+        if (finished) return;
+        finished = true;
+        done(value);
+      };
+      if (!fs.fileExists(python)) {
+        finish(null);
+        return;
+      }
+      try {
+        var out = '';
+        var proc = fs.childProcess.spawn(python, ['-c', code], { windowsHide: true });
+        var timer = setTimeout(function () {
+          try { proc.kill(); } catch (e) {}
+          finish(null);
+        }, 20000);
+        proc.stdout.on('data', function (chunk) { out += chunk; });
+        proc.on('error', function () {
+          clearTimeout(timer);
+          finish(null);
+        });
+        proc.on('close', function (status) {
+          clearTimeout(timer);
+          if (status !== 0) {
+            finish(null);
+            return;
+          }
+          finish(out.trim() || null);
+        });
+      } catch (e) {
+        finish(null);
+      }
+    },
+
     /** environment every uv call runs with, matching the app's exactly */
     _uvEnv: function (runtimeDir) {
       var fs = window.FileSystem;

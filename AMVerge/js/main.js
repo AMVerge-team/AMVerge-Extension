@@ -19,6 +19,9 @@
       maxCacheGB: 20,
       depthPassEnabled: false,
       upscalePassEnabled: false,
+      appFont: '',
+      uiRadius: 8,
+      compactMode: false,
       theme: 'dark'
     },
 
@@ -867,6 +870,12 @@
       this.settings.showClipTimestamps = showTimestampsBox ? showTimestampsBox.checked : true;
       var syncBox = document.getElementById('settingsSyncTheme');
       this.settings.syncThemeWithApp = syncBox ? syncBox.checked : false;
+      var fontSel = document.getElementById('settingsAppFont');
+      if (fontSel) this.settings.appFont = fontSel.value || '';
+      var radiusInp = document.getElementById('settingsUiRadius');
+      if (radiusInp) this.settings.uiRadius = parseInt(radiusInp.value, 10) || 8;
+      var compactBox = document.getElementById('settingsCompactMode');
+      if (compactBox) this.settings.compactMode = compactBox.checked;
       var limitBox = document.getElementById('settingsMaxCacheGB');
       if (limitBox) {
         var limit = parseFloat(limitBox.value);

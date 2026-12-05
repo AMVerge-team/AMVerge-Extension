@@ -1,215 +1,397 @@
-<div id="page-settings" class="page">
-  <div class="settings-page">
-    <h2 class="settings-heading"><svg class="icon"><use href="#icon-settings"/></svg> Settings</h2>
+<div id="page-settings" class="page settings-drawer">
+  <div class="settings-drawer-header">
+    <button type="button" class="button button-small settings-back-btn" onclick="SettingsPanel.close()" title="Back (Esc)">
+      <svg class="icon"><use href="#icon-chevron-left"/></svg><span>Back</span>
+    </button>
+    <span class="settings-drawer-title"><svg class="icon"><use href="#icon-settings"/></svg> Settings</span>
+  </div>
+  <div class="settings-drawer-nav">
+    <div class="settings-search-wrap">
+      <svg class="icon settings-search-icon"><use href="#icon-search"/></svg>
+      <input type="text" id="settingsSearchInput" class="settings-search-input" placeholder="Search settings..." oninput="SettingsPanel.setSearch(this.value)">
+      <button type="button" id="settingsSearchClear" class="settings-search-clear" style="display:none" onclick="SettingsPanel.clearSearch()" title="Clear search">
+        <svg class="icon"><use href="#icon-x"/></svg>
+      </button>
+    </div>
     <div class="settings-subtabs" role="tablist" aria-label="Settings sections">
-      <button type="button" class="settings-subtab-btn active" data-settings-tab-btn="general" onclick="SettingsPanel.switchSubTab('general')">General</button>
-      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="appearance" onclick="SettingsPanel.switchSubTab('appearance')">Appearance</button>
-      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="ai" onclick="SettingsPanel.switchSubTab('ai')">AI Tools</button>
-      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="system" onclick="SettingsPanel.switchSubTab('system')">System</button>
+      <button type="button" class="settings-subtab-btn active" data-settings-tab-btn="general" title="General" onclick="SettingsPanel.switchSubTab('general')">
+        <svg class="icon"><use href="#icon-settings"/></svg><span>General</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="storage" title="Storage" onclick="SettingsPanel.switchSubTab('storage')">
+        <svg class="icon"><use href="#icon-folder"/></svg><span>Storage</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="appearance" title="Appearance" onclick="SettingsPanel.switchSubTab('appearance')">
+        <svg class="icon"><use href="#icon-palette"/></svg><span>Appearance</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="ai" title="Features" onclick="SettingsPanel.switchSubTab('ai')">
+        <svg class="icon"><use href="#icon-tools"/></svg><span>Features</span>
+      </button>
+      <button type="button" class="settings-subtab-btn" data-settings-tab-btn="system" title="System" onclick="SettingsPanel.switchSubTab('system')">
+        <svg class="icon"><use href="#icon-cpu"/></svg><span>System</span>
+      </button>
     </div>
+  </div>
+  <div class="settings-drawer-body" id="settingsContentPane">
+      <div id="settingsSearchEmpty" class="settings-search-empty" style="display:none">
+        <svg class="icon"><use href="#icon-search"/></svg>
+        <span>No settings match your search.</span>
+      </div>
 
-    <div class="settings-tab-pane active" data-settings-tab="general">
-    <div class="settings-group">
-      <div class="settings-row">
-        <span class="settings-label">Python Path</span>
-        <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsPythonPath" placeholder="Auto-detect" onchange="App.saveSettings()">
-          <button class="button button-small" onclick="App.browsePython()"><svg class="icon"><use href="#icon-folder"/></svg></button>
-        </div>
-      </div>
-      <div class="settings-row" title="Optional fallback when automatic desktop app discovery cannot find a moved runtime. Choose the folder containing pyenv.">
-        <span class="settings-label">App AI Runtime</span>
-        <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsAppRuntimePath" placeholder="Auto-detect from AMVerge App" onchange="App.saveSettings()">
-          <button class="button button-small" onclick="App.browseAppRuntime()"><svg class="icon"><use href="#icon-folder"/></svg></button>
-        </div>
-      </div>
-      <div class="settings-row" title="Optional fallback for desktop episodes. Choose either the storage root or its episodes_storage folder.">
-        <span class="settings-label">App Episodes Storage</span>
-        <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsAppEpisodesPath" placeholder="Auto-detect from AMVerge App" onchange="App.saveSettings()">
-          <button class="button button-small" onclick="App.browseAppEpisodes()"><svg class="icon"><use href="#icon-folder"/></svg></button>
-        </div>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">Output Directory</span>
-        <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsOutputDir" placeholder="~/Downloads/AMVerge" onchange="App.saveSettings()">
-          <button class="button button-small" onclick="App.browseOutputDir()"><svg class="icon"><use href="#icon-folder"/></svg></button>
-        </div>
-      </div>
-      <div class="settings-row" title="Warn before importing when cached episodes exceed this size in GB. Episodes are never deleted automatically. 0 disables the limit">
-        <span class="settings-label">Max Cache Size (GB)</span>
-        <div class="settings-control">
-          <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings()">
-          <button class="button button-small button-danger" onclick="HistoryPanel.promptClearAll()" title="Delete every imported episode's clips and clear history">
-            <svg class="icon"><use href="#icon-trash"/></svg><span>Clear storage</span>
-          </button>
-        </div>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">Scene Detection</span>
-        <div class="settings-control">
-          <select class="settings-select" id="settingsDetectionMethod" onchange="App.saveSettings()">
-            <option value="keyframe_detection">Keyframe Detection (Fast)</option>
-            <option value="transnetv2_gpu">AI Scene Detection (TransNetV2)</option>
-          </select>
-        </div>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">Layer Name Prefix</span>
-        <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsLayerPrefix" placeholder="AMVerge_" onchange="App.saveSettings()">
-        </div>
-      </div>
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Auto-Scale to Comp</span>
-        <div class="settings-control">
-          <label class="custom-checkbox">
-            <input type="checkbox" id="settingsAutoScale" checked onchange="App.saveSettings()">
-            <span class="checkmark"></span>
-          </label>
-        </div>
-      </div>
-    </div>
-    </div>
-
-    <div class="settings-tab-pane" data-settings-tab="appearance">
-    <div class="settings-group">
-      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-palette"/></svg> Appearance &amp; Background</h3>
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Accent &amp; Theme</span>
-        <div class="settings-control">
-          <div class="color-picker-container" id="colorPickerContainer">
-            <div class="color-preview-box" id="colorPreviewBox" style="background:#22c55e" onclick="App.toggleColorPicker()"></div>
-            <div class="color-picker-popover" id="colorPickerPopover" style="display:none">
-              <div class="color-presets-grid" id="colorPresetsGrid"></div>
-              <div class="color-picker-manual">
-                <span class="hex-prefix">#</span>
-                <input type="text" class="hex-input" id="hexInput" maxlength="6">
+      <div class="settings-tab-pane active" data-settings-tab="general">
+        <div class="settings-section-block">
+          <div class="settings-section-title">Workflow</div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-label-stack">
+                <span class="settings-label">Scene Detection</span>
+                <span class="settings-sublabel">Choose fast keyframe cuts or AI TransNetV2</span>
+              </div>
+              <div class="settings-control">
+                <select class="settings-select" id="settingsDetectionMethod" onchange="App.saveSettings()">
+                  <option value="keyframe_detection">Keyframe Detection (Fast)</option>
+                  <option value="transnetv2_gpu">AI Scene Detection (TransNetV2)</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-label-stack">
+                <span class="settings-label">Layer Name Prefix</span>
+                <span class="settings-sublabel">Prefix added to imported scene layers</span>
+              </div>
+              <div class="settings-control">
+                <input type="text" class="settings-text-input" id="settingsLayerPrefix" placeholder="AMVerge_" onchange="App.saveSettings()">
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Auto-Scale to Comp</span>
+                <span class="settings-sublabel">Fit imported clips to composition size</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsAutoScale" checked onchange="App.saveSettings()">
+                  <span class="checkmark"></span>
+                </label>
               </div>
             </div>
           </div>
         </div>
       </div>
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Sync with AMVerge App</span>
-        <div class="settings-control">
-          <label class="custom-checkbox">
-            <input type="checkbox" id="settingsSyncTheme" onchange="App.saveSettings()">
-            <span class="checkmark"></span>
-          </label>
+
+      <div class="settings-tab-pane" data-settings-tab="storage">
+        <div class="settings-section-block">
+          <div class="settings-section-header">
+            <div class="settings-section-title">Storage Breakdown</div>
+            <button type="button" class="settings-link-btn" onclick="SettingsPanel.refreshStorageBreakdown(true)" title="Recalculate disk usage">
+              <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+            </button>
+          </div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-stack">
+              <div class="settings-label-row">
+                <span class="settings-label">Total Used</span>
+                <span class="settings-cache-usage" id="storageTotalLabel">Calculating...</span>
+              </div>
+              <div class="storage-breakdown-bar" id="storageBreakdownBar">
+                <div class="storage-seg storage-seg-episodes" id="storageSegEpisodes" style="width:0%"></div>
+                <div class="storage-seg storage-seg-runtime" id="storageSegRuntime" style="width:0%"></div>
+                <div class="storage-seg storage-seg-models" id="storageSegModels" style="width:0%"></div>
+              </div>
+              <div class="storage-legend">
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-episodes"></span>
+                  <span class="storage-legend-name">Episodes</span>
+                  <span class="storage-legend-val" id="storageValEpisodes">0 B</span>
+                </div>
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-runtime"></span>
+                  <span class="storage-legend-name">AI Runtime</span>
+                  <span class="storage-legend-val" id="storageValRuntime">0 B</span>
+                </div>
+                <div class="storage-legend-item">
+                  <span class="storage-dot storage-dot-models"></span>
+                  <span class="storage-legend-name">AI Models</span>
+                  <span class="storage-legend-val" id="storageValModels">0 B</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">AI Models</div>
+          <div class="settings-group" id="storageModelsList">
+            <div class="settings-row settings-models-empty">Scanning model weights...</div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">Cache &amp; Output</div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span class="settings-label">Output Directory</span>
+              <div class="settings-control">
+                <input type="text" class="settings-text-input" id="settingsOutputDir" placeholder="~/Downloads/AMVerge" onchange="App.saveSettings()">
+                <button class="button button-small" onclick="App.browseOutputDir()" title="Browse output directory"><svg class="icon"><use href="#icon-folder"/></svg></button>
+                <button class="button button-small" onclick="SettingsPanel.openOutputDir()" title="Open output folder"><svg class="icon"><use href="#icon-folder-open"/></svg></button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-stack" title="Warn before importing when cached episodes exceed this size in GB. Episodes are never deleted automatically. 0 disables the limit">
+              <div class="settings-label-row">
+                <span class="settings-label">Max Cache Size (GB)</span>
+                <span class="settings-cache-usage" id="cacheUsageLabel"></span>
+              </div>
+              <div class="settings-control">
+                <input type="number" class="settings-text-input settings-number-input" id="settingsMaxCacheGB" min="0" step="1" value="20" onchange="App.saveSettings(); SettingsPanel.updateCacheUsage();">
+                <button class="button button-small button-danger" onclick="HistoryPanel.promptClearAll()" title="Delete every imported episode's clips and clear history">
+                  <svg class="icon"><use href="#icon-trash"/></svg><span>Clear storage</span>
+                </button>
+              </div>
+              <div class="settings-cache-bar" id="cacheUsageBar" style="display:none"><div class="settings-cache-fill" id="cacheUsageFill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">Paths &amp; Overrides</div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span class="settings-label">Python Path</span>
+              <div class="settings-control">
+                <input type="text" class="settings-text-input" id="settingsPythonPath" placeholder="Auto-detect" onchange="App.saveSettings()">
+                <button class="button button-small" onclick="App.browsePython()" title="Browse Python executable"><svg class="icon"><use href="#icon-folder"/></svg></button>
+              </div>
+            </div>
+            <div class="settings-row" title="Optional fallback when automatic desktop app discovery cannot find a moved runtime. Choose the folder containing pyenv.">
+              <span class="settings-label">App AI Runtime</span>
+              <div class="settings-control">
+                <input type="text" class="settings-text-input" id="settingsAppRuntimePath" placeholder="Auto-detect from AMVerge App" onchange="App.saveSettings()">
+                <button class="button button-small" onclick="App.browseAppRuntime()" title="Browse AMVerge App runtime"><svg class="icon"><use href="#icon-folder"/></svg></button>
+              </div>
+            </div>
+            <div class="settings-row" title="Optional fallback for desktop episodes. Choose either the storage root or its episodes_storage folder.">
+              <span class="settings-label">App Episodes Storage</span>
+              <div class="settings-control">
+                <input type="text" class="settings-text-input" id="settingsAppEpisodesPath" placeholder="Auto-detect from AMVerge App" onchange="App.saveSettings()">
+                <button class="button button-small" onclick="App.browseAppEpisodes()" title="Browse AMVerge App episodes"><svg class="icon"><use href="#icon-folder"/></svg></button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Background Media</span>
-        <div class="settings-control" style="display:flex">
-          <button class="button button-small" onclick="App.pickBackgroundMedia()">
-            <svg class="icon"><use href="#icon-upload"/></svg> <span id="bgMediaBtnLabel">Upload</span>
+
+      <div class="settings-tab-pane" data-settings-tab="appearance">
+        <div class="settings-section-block">
+          <div class="settings-section-title">Theme &amp; Background</div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Accent &amp; Theme</span>
+              <div class="settings-control">
+                <button type="button" class="amv-color-swatch" id="colorPreviewBox" style="background:#22c55e" onclick="SettingsPanel.openColorPicker(event, this)" title="Pick accent color"></button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Sync with AMVerge App</span>
+                <span class="settings-sublabel">Mirror accent color &amp; background from desktop</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsSyncTheme" onchange="App.saveSettings()">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Background Media</span>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small" onclick="App.pickBackgroundMedia()">
+                  <svg class="icon"><use href="#icon-upload"/></svg><span id="bgMediaBtnLabel">Upload</span>
+                </button>
+                <button class="button button-small button-danger" id="clearBgMediaBtn" onclick="App.clearBackgroundMedia()" style="display:none">
+                  <svg class="icon"><use href="#icon-trash"/></svg><span>Clear</span>
+                </button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline" id="bgOpacityRow">
+              <span class="settings-label">Background Opacity</span>
+              <div class="settings-control settings-range-control">
+                <input type="range" class="settings-range" id="settingsBgOpacity" min="0" max="1" step="0.05" value="1" oninput="App.onBgOpacityChange(this.value)">
+                <span class="settings-value settings-range-val" id="bgOpacityValue">100%</span>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline" id="bgBlurRow">
+              <span class="settings-label">Background Blur</span>
+              <div class="settings-control settings-range-control">
+                <input type="range" class="settings-range" id="settingsBgBlur" min="0" max="60" step="2" value="0" oninput="App.onBgBlurChange(this.value)">
+                <span class="settings-value settings-range-val" id="bgBlurValue">0px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">Interface &amp; Clip Tiles</div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">App Font</span>
+                <span class="settings-sublabel">Applies across the entire extension</span>
+              </div>
+              <div class="settings-control">
+                <select class="settings-select" id="settingsAppFont" onchange="SettingsPanel.onAppFontChange(this.value)">
+                  <option value="">Default (AMVerge)</option>
+                  <option value="Space Grotesk">Space Grotesk</option>
+                  <option value="Inter">Inter</option>
+                  <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                  <option value="Outfit">Outfit</option>
+                  <option value="DM Sans">DM Sans</option>
+                  <option value="Poppins">Poppins</option>
+                  <option value="Montserrat">Montserrat</option>
+                  <option value="JetBrains Mono">JetBrains Mono</option>
+                  <option value="system">System UI</option>
+                </select>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Corner Radius</span>
+              <div class="settings-control settings-range-control">
+                <input type="range" class="settings-range" id="settingsUiRadius" min="0" max="14" step="1" value="8" oninput="SettingsPanel.onUiRadiusChange(this.value)">
+                <span class="settings-value settings-range-val" id="uiRadiusValue">8px</span>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Compact Mode</span>
+                <span class="settings-sublabel">Tighter spacing for small AE docks</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsCompactMode" onchange="SettingsPanel.onCompactModeChange(this.checked)">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Grid Preview Speed</span>
+              <div class="settings-control settings-range-control">
+                <input type="range" class="settings-range" id="settingsPreviewSpeed" min="0.5" max="2.5" step="0.1" value="1" oninput="App.onPreviewSpeedChange(this.value)">
+                <span class="settings-value settings-range-val" id="previewSpeedValue">1.0x</span>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Show Clip Timestamps</span>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsShowTimestamps" checked onchange="App.saveSettings()">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-actions-row">
+          <button class="button button-small button-danger" onclick="App.resetThemeToDefaults()">
+            <svg class="icon"><use href="#icon-reset"/></svg><span>Reset Appearance Defaults</span>
           </button>
-          <button class="button button-small button-danger" id="clearBgMediaBtn" onclick="App.clearBackgroundMedia()" style="display:none">
-            <svg class="icon"><use href="#icon-trash"/></svg><span>Clear</span>
-          </button>
         </div>
       </div>
 
-      <div class="settings-row settings-row-inline" id="bgOpacityRow">
-        <span class="settings-label">Background Opacity</span>
-        <div class="settings-control" style="display:flex;align-items:center">
-          <input type="range" class="settings-range" id="settingsBgOpacity" min="0" max="1" step="0.05" value="1" oninput="App.onBgOpacityChange(this.value)">
-          <span class="settings-value" id="bgOpacityValue" style="width:36px;text-align:right">100%</span>
+      <div class="settings-tab-pane" data-settings-tab="ai">
+        <div class="settings-section-block">
+          <div class="settings-section-title">Optional AI Tools</div>
+          <p class="settings-hint">Enable optional AI tools to show them in the sidebar.</p>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Depth Map</span>
+                <span class="settings-sublabel">Generate depth passes from video layers</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small" id="settingsInstallDepthBtn" onclick="ToolsPanel.installPack('depth')">Install</button>
+                <label class="custom-checkbox" title="Show Depth Map in AI Tools" style="margin-left:8px">
+                  <input type="checkbox" id="settingsEnableDepth" onchange="ToolsPanel.toggleTool('depth', this.checked)">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Upscaling</span>
+                <span class="settings-sublabel">2x anime &amp; video upscaling</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small" id="settingsInstallUpscaleBtn" onclick="ToolsPanel.installPack('upscale')">Install</button>
+                <label class="custom-checkbox" title="Show Upscaling in AI Tools" style="margin-left:8px">
+                  <input type="checkbox" id="settingsEnableUpscale" onchange="ToolsPanel.toggleTool('upscale', this.checked)">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="settings-row settings-row-inline" id="bgBlurRow">
-        <span class="settings-label">Background Blur</span>
-        <div class="settings-control" style="display:flex;align-items:center">
-          <input type="range" class="settings-range" id="settingsBgBlur" min="0" max="60" step="2" value="0" oninput="App.onBgBlurChange(this.value)">
-          <span class="settings-value" id="bgBlurValue" style="width:36px;text-align:right">0px</span>
+      <div class="settings-tab-pane" data-settings-tab="system">
+        <div class="settings-section-block">
+          <div class="settings-section-header">
+            <div class="settings-section-title">Environment</div>
+            <button type="button" class="settings-link-btn" onclick="SettingsPanel.refreshSystemStatus()" title="Re-check Python, amverge, and GPU status">
+              <svg class="icon"><use href="#icon-sync"/></svg><span>Refresh</span>
+            </button>
+          </div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Python</span>
+              <span class="settings-value" id="sysPythonStatus">Checking...</span>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">amverge</span>
+              <span class="settings-value" id="sysAmvergeStatus">Checking...</span>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">GPU</span>
+              <span class="settings-value" id="sysGpuStatus">Checking...</span>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">GPU decode</span>
+              <div class="settings-control settings-control-end">
+                <span class="settings-value" id="sysGpuDecodeStatus">Checking...</span>
+                <button class="button button-small" id="gpuDecodeBtn" onclick="App.installGpuDecode()">Enable</button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <span class="settings-label">Interpreter</span>
+              <span class="sys-interpreter-pill" id="sysInterpreter" title="Click to copy system info" onclick="SettingsPanel.copySystemInfo()"></span>
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Grid Preview Speed</span>
-        <div class="settings-control" style="display:flex;align-items:center">
-          <input type="range" class="settings-range" id="settingsPreviewSpeed" min="0.5" max="2.5" step="0.1" value="1" oninput="App.onPreviewSpeedChange(this.value)">
-          <span class="settings-value" id="previewSpeedValue" style="width:36px;text-align:right">1.0x</span>
+        <div class="settings-section-block">
+          <div class="settings-section-title">Maintenance</div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Diagnostics</span>
+                <span class="settings-sublabel">Verify Python, amverge CLI, and GPU health</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run</span></button>
+                <button class="button button-small" onclick="SettingsPanel.copySystemInfo()" title="Copy system environment summary"><svg class="icon"><use href="#icon-copy"/></svg><span>Copy</span></button>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline">
+              <div class="settings-label-stack">
+                <span class="settings-label">Reset to Setup</span>
+                <span class="settings-sublabel">Clear saved paths and re-run onboarding</span>
+              </div>
+              <div class="settings-control settings-control-end">
+                <button class="button button-small button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset</span></button>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Show Clip Timestamps</span>
-        <div class="settings-control">
-          <label class="custom-checkbox">
-            <input type="checkbox" id="settingsShowTimestamps" checked onchange="App.saveSettings()">
-            <span class="checkmark"></span>
-          </label>
-        </div>
-      </div>
-
-      <div style="margin-top:6px">
-        <button class="button button-danger" onclick="App.resetThemeToDefaults()">
-          <svg class="icon"><use href="#icon-reset"/></svg><span>Reset Appearance Defaults</span>
-        </button>
       </div>
     </div>
-    </div>
-
-    <div class="settings-tab-pane" data-settings-tab="ai">
-    <div class="settings-group">
-      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-tools"/></svg> AI Tools (Optional)</h3>
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Depth Map</span>
-        <div class="settings-control settings-control-end">
-          <button class="button button-small" id="settingsInstallDepthBtn" onclick="ToolsPanel.installPack('depth')">Install</button>
-          <label class="custom-checkbox" title="Show Depth Map in AI Tools" style="margin-left:8px">
-            <input type="checkbox" id="settingsEnableDepth" onchange="ToolsPanel.toggleTool('depth', this.checked)">
-            <span class="checkmark"></span>
-          </label>
-        </div>
-      </div>
-      <div class="settings-row settings-row-inline">
-        <span class="settings-label">Upscaling</span>
-        <div class="settings-control settings-control-end">
-          <button class="button button-small" id="settingsInstallUpscaleBtn" onclick="ToolsPanel.installPack('upscale')">Install</button>
-          <label class="custom-checkbox" title="Show Upscaling in AI Tools" style="margin-left:8px">
-            <input type="checkbox" id="settingsEnableUpscale" onchange="ToolsPanel.toggleTool('upscale', this.checked)">
-            <span class="checkmark"></span>
-          </label>
-        </div>
-      </div>
-    </div>
-    </div>
-
-    <div class="settings-tab-pane" data-settings-tab="system">
-    <div class="settings-group">
-      <h3 class="settings-subheading"><svg class="icon"><use href="#icon-cpu"/></svg> System</h3>
-      <div class="settings-row">
-        <span class="settings-label">Python</span>
-        <span class="settings-value" id="sysPythonStatus">Checking...</span>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">amverge</span>
-        <span class="settings-value" id="sysAmvergeStatus">Checking...</span>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">GPU</span>
-        <span class="settings-value" id="sysGpuStatus">Checking...</span>
-      </div>
-      <div class="settings-row">
-        <span class="settings-label">GPU decode</span>
-        <div class="settings-control settings-control-end">
-          <span class="settings-value" id="sysGpuDecodeStatus">Checking...</span>
-          <button class="button button-small" id="gpuDecodeBtn" onclick="App.installGpuDecode()">Enable</button>
-        </div>
-      </div>
-      <p class="sys-interpreter" id="sysInterpreter"></p>
-      <div style="margin-top:8px;display:flex;flex-wrap:wrap">
-        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-pulse"/></svg><span>Run Diagnostics</span></button>
-        <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-reset"/></svg><span>Reset to Setup</span></button>
-      </div>
-    </div>
-    </div>
-  </div>
 </div>

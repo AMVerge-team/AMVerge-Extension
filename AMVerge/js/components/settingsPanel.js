@@ -21,6 +21,21 @@
       this.app = app;
       this._buildColorPresets();
       this.switchSubTab(this._activeSubTab);
+      var s = this;
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          var page = document.getElementById('page-settings');
+          if (page && page.classList.contains('active')) {
+            s.close();
+          }
+        }
+      });
+    },
+
+    close: function () {
+      if (window.App && typeof window.App.goHome === 'function') {
+        window.App.goHome();
+      }
     },
 
     switchSubTab: function (tab) {
@@ -36,6 +51,60 @@
       if (this._activeSubTab === 'ai' && window.ToolsPanel) {
         window.ToolsPanel.refreshPackStatus();
       }
+      if (this._activeSubTab === 'storage') {
+        this.updateCacheUsage(false);
+        this.refreshStorageBreakdown(false);
+      }
+    },
+
+    setSearch: function (q) {
+      var query = String(q || '').toLowerCase().trim();
+      var clearBtn = document.getElementById('settingsSearchClear');
+      if (clearBtn) clearBtn.style.display = query ? 'inline-flex' : 'none';
+
+      var panes = document.querySelectorAll('[data-settings-tab]');
+      var emptyEl = document.getElementById('settingsSearchEmpty');
+      if (!query) {
+        for (var i = 0; i < panes.length; i++) {
+          var isAct = panes[i].getAttribute('data-settings-tab') === this._activeSubTab;
+          panes[i].classList.toggle('active', isAct);
+          var allRows = panes[i].querySelectorAll('.settings-row');
+          for (var r = 0; r < allRows.length; r++) allRows[r].style.display = '';
+          var allBlocks = panes[i].querySelectorAll('.settings-section-block');
+          for (var b = 0; b < allBlocks.length; b++) allBlocks[b].style.display = '';
+        }
+        if (emptyEl) emptyEl.style.display = 'none';
+        return;
+      }
+
+      var totalMatches = 0;
+      for (var p = 0; p < panes.length; p++) {
+        var pane = panes[p];
+        var paneMatches = 0;
+        var blocks = pane.querySelectorAll('.settings-section-block');
+        for (var k = 0; k < blocks.length; k++) {
+          var block = blocks[k];
+          var rows = block.querySelectorAll('.settings-row');
+          var blockMatches = 0;
+          for (var j = 0; j < rows.length; j++) {
+            var text = (rows[j].textContent || '').toLowerCase();
+            var hit = text.indexOf(query) !== -1;
+            rows[j].style.display = hit ? '' : 'none';
+            if (hit) blockMatches++;
+          }
+          block.style.display = blockMatches > 0 ? '' : 'none';
+          paneMatches += blockMatches;
+        }
+        pane.classList.toggle('active', paneMatches > 0);
+        totalMatches += paneMatches;
+      }
+      if (emptyEl) emptyEl.style.display = totalMatches === 0 ? '' : 'none';
+    },
+
+    clearSearch: function () {
+      var input = document.getElementById('settingsSearchInput');
+      if (input) input.value = '';
+      this.setSearch('');
     },
 
     populate: function (settings) {
@@ -78,6 +147,26 @@
       var upscaleEnableBox = document.getElementById('settingsEnableUpscale');
       if (upscaleEnableBox) upscaleEnableBox.checked = settings.upscalePassEnabled === true;
 
+      var radiusInput = document.getElementById('settingsUiRadius');
+      var radiusVal = settings.uiRadius !== undefined ? Number(settings.uiRadius) : 8;
+      if (radiusInput) radiusInput.value = radiusVal;
+      var radiusLabel = document.getElementById('uiRadiusValue');
+      if (radiusLabel) radiusLabel.textContent = radiusVal + 'px';
+      document.documentElement.style.setProperty('--radius', radiusVal + 'px');
+
+      var compactBox = document.getElementById('settingsCompactMode');
+      var isCompact = settings.compactMode === true;
+      if (compactBox) compactBox.checked = isCompact;
+      document.body.classList.toggle('compact-mode', isCompact);
+
+      var fontSel = document.getElementById('settingsAppFont');
+      var fontVal = settings.appFont || '';
+      if (fontSel) {
+        fontSel.value = fontVal;
+        if (window.CustomSelect) window.CustomSelect.syncLabel(fontSel);
+      }
+      this.applyAppFont(fontVal);
+
       var clearBtn = document.getElementById('clearBgMediaBtn');
       var btnLabel = document.getElementById('bgMediaBtnLabel');
       if (clearBtn) clearBtn.style.display = settings.backgroundImagePath ? 'inline-flex' : 'none';
@@ -97,6 +186,495 @@
       var presetItems = document.querySelectorAll('.color-preset-item');
       for (var i = 0; i < presetItems.length; i++) {
         presetItems[i].classList.toggle('active', presetItems[i].dataset.color.toLowerCase() === color.toLowerCase());
+      }
+      this.updateCacheUsage();
+    },
+
+    updateCacheUsage: function (force) {
+      var label = document.getElementById('cacheUsageLabel');
+      var bar = document.getElementById('cacheUsageBar');
+      var fill = document.getElementById('cacheUsageFill');
+      if (!label || !window.HistoryPanel) return;
+      var render = function (usedBytes) {
+        try {
+          var usedGB = usedBytes / (1024 * 1024 * 1024);
+          var limitGB = (window.App && window.App.settings && window.App.settings.maxCacheGB !== undefined)
+            ? Number(window.App.settings.maxCacheGB)
+            : 20;
+          var usedText = usedGB < 0.01 && usedBytes > 0 ? '<0.01 GB' : usedGB.toFixed(2) + ' GB';
+          if (limitGB > 0) {
+            label.textContent = usedText + ' / ' + limitGB + ' GB';
+            if (bar && fill) {
+              var pct = Math.min(100, Math.round((usedGB / limitGB) * 100));
+              bar.style.display = '';
+              fill.style.width = pct + '%';
+              fill.classList.toggle('full', pct >= 95);
+              fill.classList.toggle('warn', pct >= 75 && pct < 95);
+            }
+          } else {
+            label.textContent = usedText + ' used';
+            if (bar) bar.style.display = 'none';
+          }
+        } catch (e) {}
+      };
+      try {
+        if (window.HistoryPanel.getCacheUsageBytesAsync) {
+          window.HistoryPanel.getCacheUsageBytesAsync(render, force);
+        } else if (window.HistoryPanel.getCacheUsageBytes) {
+          render(window.HistoryPanel.getCacheUsageBytes());
+        }
+      } catch (e) {}
+    },
+
+    _modelsCache: { at: 0, models: null },
+    MODELS_CACHE_TTL_MS: 10000,
+
+    _scanModelFilesAsync: function (done, force) {
+      var s = this;
+      var now = Date.now();
+      if (!force && this._modelsCache.models && (now - this._modelsCache.at) < this.MODELS_CACHE_TTL_MS) {
+        setTimeout(function () { done(s._modelsCache.models); }, 0);
+        return;
+      }
+      var fs = window.FileSystem;
+      if (!fs || !fs.fs || !fs.path || !fs.getRuntimeRoots) { done([]); return; }
+      var exts = { '.pth': 1, '.pt': 1, '.onnx': 1, '.safetensors': 1, '.ckpt': 1, '.bin': 1 };
+      var subDirs = ['models', 'cache', 'weights', 'checkpoints', 'hf_cache', 'torch'];
+      var found = [];
+      var seen = {};
+      var stack = [];
+      var roots = fs.getRuntimeRoots();
+      for (var r = 0; r < roots.length; r++) {
+        for (var d = 0; d < subDirs.length; d++) {
+          stack.push({ path: fs.path.join(roots[r], subDirs[d]), name: subDirs[d], depth: 0 });
+        }
+      }
+      var step = function () {
+        var budget = 300;
+        while (stack.length > 0 && budget > 0) {
+          var item = stack.pop();
+          var st;
+          try { st = fs.fs.statSync(item.path); } catch (e) { continue; }
+          budget--;
+          if (st.isFile()) {
+            if (st.size >= 1024 * 1024) {
+              var ext = fs.path.extname(item.name).toLowerCase();
+              if (exts[ext] && !seen[item.path]) {
+                seen[item.path] = true;
+                found.push({ name: item.name, path: item.path, size: st.size });
+              }
+            }
+            continue;
+          }
+          if (!st.isDirectory() || item.depth > 4) continue;
+          var entries;
+          try { entries = fs.fs.readdirSync(item.path); } catch (e) { continue; }
+          for (var i = 0; i < entries.length; i++) {
+            stack.push({ path: fs.path.join(item.path, entries[i]), name: entries[i], depth: item.depth + 1 });
+          }
+        }
+        if (stack.length > 0) {
+          setTimeout(step, 4);
+          return;
+        }
+        found.sort(function (a, b) { return b.size - a.size; });
+        s._modelsCache = { at: Date.now(), models: found };
+        done(found);
+      };
+      setTimeout(step, 0);
+    },
+
+    _walkSizeAsync: function (dirPath, done) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.getFolderSizeBytesAsync) { done(0); return; }
+      fs.getFolderSizeBytesAsync(dirPath, done);
+    },
+
+    _storageRunId: 0,
+
+    refreshStorageBreakdown: function (force) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.formatBytes) return;
+      var s = this;
+      var runId = ++this._storageRunId;
+
+      var setTxt = function (id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setTxt('storageTotalLabel', 'Calculating...');
+
+      var episodesBytes = 0;
+      var modelsBytes = 0;
+
+      var appEpDir = fs.getAppEpisodesStorageDir ? fs.getAppEpisodesStorageDir() : null;
+      var pyenvDir = null;
+      try {
+        var roots = fs.getRuntimeRoots ? fs.getRuntimeRoots() : [];
+        for (var r = 0; r < roots.length; r++) {
+          var cand = fs.path.join(roots[r], 'pyenv');
+          if (fs.fileExists(cand)) { pyenvDir = cand; break; }
+        }
+      } catch (e) {}
+
+      var finish = function (appEpBytes, runtimeBytes) {
+        if (runId !== s._storageRunId) return;
+        var epTotal = episodesBytes + appEpBytes;
+        var total = epTotal + runtimeBytes + modelsBytes;
+        var setPct = function (id, bytes) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          if (total <= 0 || bytes <= 0) { el.style.width = '0%'; return; }
+          el.style.width = Math.max(2, Math.round((bytes / total) * 100)) + '%';
+        };
+        setTxt('storageTotalLabel', fs.formatBytes(total));
+        setTxt('storageValEpisodes', fs.formatBytes(epTotal));
+        setTxt('storageValRuntime', fs.formatBytes(runtimeBytes));
+        setTxt('storageValModels', fs.formatBytes(modelsBytes));
+        setPct('storageSegEpisodes', epTotal);
+        setPct('storageSegRuntime', runtimeBytes);
+        setPct('storageSegModels', modelsBytes);
+      };
+
+      var afterModels = function (models) {
+        if (runId !== s._storageRunId) return;
+        for (var m = 0; m < models.length; m++) modelsBytes += models[m].size;
+        s._renderModels(models);
+        s._walkSizeAsync(appEpDir, function (appEpBytes) {
+          if (runId !== s._storageRunId) return;
+          s._walkSizeAsync(pyenvDir, function (runtimeBytes) {
+            finish(appEpBytes, runtimeBytes);
+          });
+        });
+      };
+
+      var afterEpisodes = function (epBytes) {
+        if (runId !== s._storageRunId) return;
+        episodesBytes = epBytes || 0;
+        s._scanModelFilesAsync(afterModels, force);
+      };
+
+      try {
+        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytesAsync) {
+          window.HistoryPanel.getCacheUsageBytesAsync(afterEpisodes, force);
+          return;
+        }
+        if (window.HistoryPanel && window.HistoryPanel.getCacheUsageBytes) {
+          episodesBytes = window.HistoryPanel.getCacheUsageBytes();
+        }
+      } catch (e) {}
+      afterEpisodes(episodesBytes);
+    },
+
+    _renderModels: function (models) {
+      var list = document.getElementById('storageModelsList');
+      if (!list) return;
+      var fs = window.FileSystem;
+      if (!models || models.length === 0) {
+        list.innerHTML = '<div class="settings-row settings-models-empty">No downloaded AI model weights found.</div>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < models.length; i++) {
+        var m = models[i];
+        var safePath = m.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        var safeName = m.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += '<div class="settings-row settings-row-inline">';
+        html += '<div class="settings-label-stack"><span class="settings-label" title="' + safeName + '">' + safeName + '</span></div>';
+        html += '<div class="settings-control settings-control-end">';
+        html += '<span class="model-row-meta">' + fs.formatBytes(m.size) + '</span>';
+        html += '<button class="button button-small button-danger" onclick="SettingsPanel.deleteModel(\'' + safePath + '\')" title="Delete model weights"><svg class="icon"><use href="#icon-trash"/></svg></button>';
+        html += '</div>';
+        html += '</div>';
+      }
+      list.innerHTML = html;
+    },
+
+    deleteModel: function (filePath) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.deleteFile) return;
+      var ok = fs.deleteFile(filePath);
+      if (window.showToast) {
+        window.showToast(ok ? 'Model weights deleted' : 'Could not delete model file', ok ? 'success' : 'error');
+      }
+      this.refreshStorageBreakdown(true);
+    },
+
+    onUiRadiusChange: function (val) {
+      var n = Math.max(0, Math.min(14, parseInt(val, 10) || 0));
+      document.documentElement.style.setProperty('--radius', n + 'px');
+      var lbl = document.getElementById('uiRadiusValue');
+      if (lbl) lbl.textContent = n + 'px';
+      if (window.App && window.App.settings) {
+        window.App.settings.uiRadius = n;
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    onCompactModeChange: function (enabled) {
+      document.body.classList.toggle('compact-mode', !!enabled);
+      if (window.App && window.App.settings) {
+        window.App.settings.compactMode = !!enabled;
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    onAppFontChange: function (fontName) {
+      this.applyAppFont(fontName);
+      if (window.App && window.App.settings) {
+        window.App.settings.appFont = fontName || '';
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    applyAppFont: function (fontName) {
+      var root = document.documentElement;
+      var val = String(fontName || '').trim();
+      var linkId = 'amv-google-font';
+      var existing = document.getElementById(linkId);
+
+      if (!val) {
+        root.style.removeProperty('--font');
+        root.style.removeProperty('--font-ui');
+        if (existing) existing.parentNode.removeChild(existing);
+        return;
+      }
+
+      if (val === 'system') {
+        var sysStack = "'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
+        root.style.setProperty('--font', sysStack);
+        root.style.setProperty('--font-ui', sysStack);
+        if (existing) existing.parentNode.removeChild(existing);
+        return;
+      }
+
+      var url = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(val).replace(/%20/g, '+') + ':wght@400;500;600;700&display=swap';
+      if (!existing) {
+        existing = document.createElement('link');
+        existing.id = linkId;
+        existing.rel = 'stylesheet';
+        document.head.appendChild(existing);
+      }
+      if (existing.href !== url) existing.href = url;
+
+      var stack = "'" + val.replace(/'/g, '') + "', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
+      root.style.setProperty('--font', stack);
+      root.style.setProperty('--font-ui', stack);
+    },
+
+    /* AniFlow-style Cross-CEP HSV Color Picker */
+    _cpInit: false,
+    _cpH: 142,
+    _cpS: 0.83,
+    _cpV: 0.77,
+    _cpDrag: false,
+
+    _hexToHsv: function (hex) {
+      var clean = String(hex || '#22c55e').replace('#', '');
+      if (clean.length === 3) clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+      var r = parseInt(clean.slice(0, 2), 16) / 255;
+      var g = parseInt(clean.slice(2, 4), 16) / 255;
+      var b = parseInt(clean.slice(4, 6), 16) / 255;
+      if (isNaN(r) || isNaN(g) || isNaN(b)) return { h: 142, s: 0.83, v: 0.77 };
+      var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+      var h = 0;
+      if (d !== 0) {
+        if (max === r) h = ((g - b) / d) % 6;
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h = Math.round(h * 60);
+        if (h < 0) h += 360;
+      }
+      return { h: h, s: max === 0 ? 0 : d / max, v: max };
+    },
+
+    _hsvToHex: function (h, s, v) {
+      var c = v * s;
+      var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      var m = v - c;
+      var r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      var toHex = function (n) {
+        var s2 = Math.round((n + m) * 255).toString(16);
+        return s2.length < 2 ? '0' + s2 : s2;
+      };
+      return '#' + toHex(r) + toHex(g) + toHex(b);
+    },
+
+    _ensureColorPop: function () {
+      if (this._cpInit) return;
+      this._cpInit = true;
+      var s = this;
+      var pop = document.createElement('div');
+      pop.id = 'amvColorPop';
+      pop.className = 'hidden';
+      pop.innerHTML =
+        '<div id="amvColorPad"><div id="amvColorPadWhite"></div><div id="amvColorPadBlack"></div><div id="amvColorDot"></div></div>' +
+        '<input type="range" id="amvColorHue" min="0" max="360" value="142">' +
+        '<div id="amvColorHexRow"><input type="text" id="amvColorHex" maxlength="7" spellcheck="false"></div>' +
+        '<div id="amvColorSwatches"></div>';
+      document.body.appendChild(pop);
+
+      var swWrap = document.getElementById('amvColorSwatches');
+      var quick = ['#22c55e', '#ff2a3c', '#ff7a00', '#eab308', '#38bdf8', '#6366f1', '#ec4899', '#ffffff', '#b8b8b8', '#a855f7', '#06b6d4', '#f43f5e', '#3b82f6', '#10b981'];
+      for (var i = 0; i < quick.length; i++) {
+        (function (hex) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'amv-cp-sw';
+          btn.style.background = hex;
+          btn.title = hex;
+          btn.addEventListener('click', function () {
+            var hsv = s._hexToHsv(hex);
+            s._cpH = hsv.h; s._cpS = hsv.s; s._cpV = hsv.v;
+            s._applyCpHsv(true);
+          });
+          swWrap.appendChild(btn);
+        })(quick[i]);
+      }
+
+      var pad = document.getElementById('amvColorPad');
+      var hue = document.getElementById('amvColorHue');
+      var hexInp = document.getElementById('amvColorHex');
+
+      var updatePad = function (e) {
+        var r = pad.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        s._cpS = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        s._cpV = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+        s._applyCpHsv(true);
+      };
+
+      pad.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        s._cpDrag = true;
+        updatePad(e);
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (s._cpDrag) updatePad(e);
+      });
+      window.addEventListener('mouseup', function () { s._cpDrag = false; });
+
+      hue.addEventListener('input', function () {
+        s._cpH = parseInt(hue.value, 10) || 0;
+        s._applyCpHsv(true);
+      });
+
+      hexInp.addEventListener('input', function () {
+        var v = hexInp.value.trim();
+        if (v.charAt(0) !== '#') v = '#' + v;
+        if (/^#[0-9a-f]{6}$/i.test(v)) {
+          var hsv = s._hexToHsv(v);
+          s._cpH = hsv.h; s._cpS = hsv.s; s._cpV = hsv.v;
+          s._applyCpHsv(true);
+        }
+      });
+
+      pop.addEventListener('click', function (e) { e.stopPropagation(); });
+      document.addEventListener('click', function () { pop.classList.add('hidden'); });
+    },
+
+    _applyCpHsv: function (save) {
+      var hex = this._hsvToHex(this._cpH, this._cpS, this._cpV);
+      var pad = document.getElementById('amvColorPad');
+      var dot = document.getElementById('amvColorDot');
+      var hue = document.getElementById('amvColorHue');
+      var hexInp = document.getElementById('amvColorHex');
+      var swatch = document.getElementById('colorPreviewBox');
+      if (pad) pad.style.backgroundColor = 'hsl(' + this._cpH + ', 100%, 50%)';
+      if (dot) {
+        dot.style.left = (this._cpS * 100) + '%';
+        dot.style.top = ((1 - this._cpV) * 100) + '%';
+      }
+      if (hue) hue.value = String(this._cpH);
+      if (hexInp && document.activeElement !== hexInp) hexInp.value = hex.toUpperCase();
+      if (swatch) swatch.style.background = hex;
+      if (save && window.App && window.App.applyAccentColor) {
+        var darkGrad = this._hsvToHex(this._cpH, Math.min(1, this._cpS), 0.1);
+        window.App.applyAccentColor(hex, darkGrad);
+        if (window.StorageManager) window.StorageManager.saveSettings(window.App.settings);
+      }
+    },
+
+    openColorPicker: function (e, anchor) {
+      if (e) e.stopPropagation();
+      this._ensureColorPop();
+      var pop = document.getElementById('amvColorPop');
+      if (!pop) return;
+      if (!pop.classList.contains('hidden')) {
+        pop.classList.add('hidden');
+        return;
+      }
+      var cur = (window.App && window.App.settings && window.App.settings.accentColor) ? window.App.settings.accentColor : '#22c55e';
+      var hsv = this._hexToHsv(cur);
+      this._cpH = hsv.h; this._cpS = hsv.s; this._cpV = hsv.v;
+      this._applyCpHsv(false);
+      pop.classList.remove('hidden');
+      var br = anchor.getBoundingClientRect();
+      var pr = pop.getBoundingClientRect();
+      var left = Math.max(6, Math.min(br.right - pr.width, window.innerWidth - pr.width - 6));
+      var top = Math.max(6, Math.min(br.bottom + 6, window.innerHeight - pr.height - 6));
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    },
+
+    openOutputDir: function () {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess || !fs.os || !fs.path) return;
+      var dir = (window.App && window.App.settings && window.App.settings.outputDir)
+        ? window.App.settings.outputDir
+        : fs.path.join(fs.os.homedir(), 'Downloads', 'AMVerge');
+      if (!fs.fileExists(dir)) fs.createFolder(dir);
+      var cmd = process.platform === 'win32'
+        ? 'explorer "' + dir.replace(/"/g, '') + '"'
+        : 'open "' + dir.replace(/"/g, '\\"') + '"';
+      fs.childProcess.exec(cmd);
+    },
+
+    refreshSystemStatus: function () {
+      if (window.App && typeof window.App.detectEnvironment === 'function') {
+        window.App.detectEnvironment();
+      } else if (window.App && typeof window.App.checkSetup === 'function') {
+        window.App.checkSetup();
+      }
+      if (window.showToast) window.showToast('Refreshing system status...', 'info');
+    },
+
+    copySystemInfo: function () {
+      var getText = function (id) {
+        var el = document.getElementById(id);
+        return el ? el.textContent.trim() : 'Unknown';
+      };
+      var lines = [
+        'AMVerge Extension System Info',
+        'Platform: ' + (typeof process !== 'undefined' ? process.platform + ' ' + process.arch : navigator.platform),
+        'Python: ' + getText('sysPythonStatus'),
+        'amverge: ' + getText('sysAmvergeStatus'),
+        'GPU: ' + getText('sysGpuStatus'),
+        'GPU decode: ' + getText('sysGpuDecodeStatus')
+      ];
+      var interp = getText('sysInterpreter');
+      if (interp) lines.push('Interpreter: ' + interp);
+      var text = lines.join('\n');
+
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {}
+      if (window.showToast) {
+        window.showToast(ok ? 'System info copied to clipboard' : 'Could not copy system info', ok ? 'success' : 'error');
       }
     },
 
