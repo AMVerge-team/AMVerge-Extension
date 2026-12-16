@@ -198,6 +198,7 @@
         filter = filter || 'Video files|*.mp4;*.mkv;*.mov;*.avi;*.webm|All files|*.*';
         startFolder = startFolder || '';
         var psScript = [
+          '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$f = New-Object System.Windows.Forms.OpenFileDialog',
           '$f.Title = "' + (title || 'Select video').replace(/'/g, "''") + '"',
@@ -221,6 +222,7 @@
       if (!childProcess) return '';
       try {
         var psScript = [
+          '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$f = New-Object System.Windows.Forms.FolderBrowserDialog',
           '$f.Description = "' + (title || 'Select folder').replace(/'/g, "''") + '"',
