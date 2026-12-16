@@ -551,7 +551,7 @@
     importResult: function () {
       if (!this._lastOutput) return;
       var s = this;
-      var escaped = this._lastOutput.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      var escaped = 'amverge_uri:' + encodeURIComponent(this._lastOutput);
       var targetIdx = (this._selectedLayer && this._selectedLayer.index) ? parseInt(this._selectedLayer.index, 10) : 0;
       var fn = this._isPremiere()
         ? 'importClipToPremiere("' + escaped + '")'

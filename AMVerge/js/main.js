@@ -786,10 +786,16 @@
       var total = selected.length;
       var timelineStart = 0;
 
+      var lastError = '';
+
       function importNext(i) {
         if (i >= selected.length) {
-          window.showToast('Imported ' + total + ' scene' + (total !== 1 ? 's' : '') + ' to ' + s.getHostShortName(), 'success');
-          s.switchTab('home');
+          if (s._importedCount > 0) {
+            window.showToast('Imported ' + s._importedCount + ' scene' + (s._importedCount !== 1 ? 's' : '') + ' to ' + s.getHostShortName(), 'success');
+            s.switchTab('home');
+          } else {
+            window.showToast(lastError || ('Failed to import scenes to ' + s.getHostShortName()), 'error');
+          }
           return;
         }
 
@@ -804,8 +810,8 @@
 
         var layerName = s.settings.layerPrefix + (scene.scene_index !== undefined ? scene.scene_index + 1 : i + 1);
 
-        var escapedPath = clipPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        var escapedName = layerName.replace(/"/g, '\\"');
+        var escapedPath = 'amverge_uri:' + encodeURIComponent(clipPath);
+        var escapedName = 'amverge_uri:' + encodeURIComponent(layerName);
         var autoScale = s.settings.autoScale !== false;
         var offset = i > 0;
         var prevDuration = i > 0 ? (selected[i - 1].end_sec || selected[i - 1].end || 0) - (selected[i - 1].start_sec || selected[i - 1].start || 0) : 0;
@@ -827,6 +833,7 @@
             if (res.ok) {
               s._importedCount++;
             } else {
+              lastError = res.message || 'Import failed';
               dbg('warn', 'App', 'Import failed: ' + (res.message || 'unknown'));
             }
             importNext(i + 1);
