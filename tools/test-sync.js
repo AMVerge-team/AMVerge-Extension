@@ -873,6 +873,88 @@ async function testUrgentProxyBuildsForUnplayableClip() {
   assert.strictEqual(h264.resolved[0], h264.clip);
 }
 
+async function testForeignPreviewProxyIsProbedBeforeUse() {
+  async function run(plantedCodec, plantedPix, expectTrusted) {
+    const context = makeContext();
+    const dir = path.join(tempDir('amv-foreign-'), 'ep');
+    fs.mkdirSync(dir, { recursive: true });
+    const clip = path.join(dir, 'scene_0011.merged.ec627113b4495d2f.mp4');
+    fs.writeFileSync(clip, 'x');
+    const planted = path.join(dir, 'scene_0011.merged.ec627113b4495d2f.preview.mp4');
+    fs.writeFileSync(planted, '10bit hevc wearing a proxy name');
+
+    const ffmpeg = path.join(dir, 'ffmpeg.exe');
+    const ffprobe = path.join(dir, 'ffprobe.exe');
+    fs.writeFileSync(ffmpeg, '');
+    fs.writeFileSync(ffprobe, '');
+
+    const spawned = [];
+    context.window.FileSystem = {
+      path,
+      fs,
+      fileExists: (p) => fs.existsSync(p),
+      createFolder() {},
+      getAppProcessEnv: () => ({}),
+      childProcess: {
+        spawnSync: () => ({ status: 1 }),
+        spawn(cmd, args) {
+          spawned.push(path.basename(cmd));
+          const proc = new EventEmitter();
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          if (path.basename(cmd) === 'ffprobe.exe') {
+            const target = args[args.length - 1];
+            const isPlanted = target === planted;
+            setImmediate(() => {
+              proc.stdout.emit('data', JSON.stringify({
+                streams: [{ codec_name: isPlanted ? plantedCodec : 'hevc', pix_fmt: isPlanted ? plantedPix : 'yuv420p10le' }]
+              }));
+              proc.emit('close', 0);
+            });
+          } else {
+            const tmp = args[args.length - 1];
+            setImmediate(() => {
+              fs.writeFileSync(tmp, 'proxy');
+              proc.emit('close', 0);
+            });
+          }
+          return proc;
+        }
+      }
+    };
+    load(context, 'AMVerge/js/utils/previewProxy.js');
+    const proxy = context.window.PreviewProxy;
+    proxy._ffprobe = ffprobe;
+    proxy._ffmpeg = ffmpeg;
+    proxy._canProbe = true;
+    proxy._clips = [clip];
+    proxy._known[clip] = true;
+    proxy._byNormPath[proxy._norm(clip)] = clip;
+    proxy._episode = 1;
+
+    const resolved = [];
+    proxy.request(clip, (p) => resolved.push(p), true);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return { spawned, resolved, proxy, clip, planted };
+  }
+
+  const bad = await run('hevc', 'yuv420p10le', false);
+  assert.notStrictEqual(bad.proxy.cached(bad.clip), bad.planted, 'a 10-bit HEVC file in the proxy slot is never served');
+  assert.strictEqual(bad.proxy._cache[bad.clip].indexOf('x264_480p30') !== -1, true, 'the cache holds a real x264 proxy instead');
+  assert.strictEqual(fs.existsSync(bad.planted), false, 'the unplayable file is deleted so the encoder can replace it');
+  assert.ok(bad.spawned.includes('ffmpeg.exe'), 'a real x264 proxy is built in its place');
+  assert.strictEqual(path.basename(bad.resolved[0]), 'scene_0011.merged.ec627113b4495d2f.x264_480p30.preview.mp4');
+
+  const good = await run('h264', 'yuv420p', true);
+  assert.strictEqual(good.resolved[0], good.planted, 'a playable foreign proxy is used as-is');
+  assert.strictEqual(good.spawned.includes('ffmpeg.exe'), false, 'without re-encoding it');
+
+  const own = await run('hevc', 'yuv420p10le', true);
+  const ownProxy = path.join(path.dirname(own.clip), 'scene_0011.merged.ec627113b4495d2f.x264_480p30.preview.mp4');
+  fs.writeFileSync(ownProxy, 'ours');
+  assert.strictEqual(own.proxy.cached(own.clip), ownProxy, 'a proxy we encoded ourselves is trusted without a probe');
+}
+
 async function testGridVirtualizesTiles() {
   const context = makeContext();
   const ROW_H = 100;
@@ -1211,6 +1293,7 @@ const tests = [
   testProxyResetDefersDiskWork,
   testProxyResetFindsDiskProxies,
   testUrgentProxyBuildsForUnplayableClip,
+  testForeignPreviewProxyIsProbedBeforeUse,
   testGridVirtualizesTiles,
   testPackCheckAvoidsPython,
   testHistorySyncSkipsUnchangedFolder,

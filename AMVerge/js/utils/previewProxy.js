@@ -253,13 +253,104 @@
       // not a clip means the source video: never worth proxying a whole episode
       if (!this._known[clipPath]) return clipPath;
       if (this._cache[clipPath]) return this._cache[clipPath];
-      // 0ms disk-cache fast path: if the proxy already exists beside the clip, use it
+      // 0ms disk-cache fast path: if the proxy already exists beside the clip, use it.
+      // a file we did not encode has to prove it decodes in CEP first, since a
+      // 10-bit HEVC cut under a .preview.mp4 name paints black in Chromium 53
       var diskProxy = this._existingProxyFor(clipPath);
       if (diskProxy) {
-        this._cache[clipPath] = diskProxy;
-        return diskProxy;
+        if (this._isOwnProxy(diskProxy)) {
+          this._cache[clipPath] = diskProxy;
+          return diskProxy;
+        }
+        if (this._foreignPlayable[diskProxy] === true) {
+          this._cache[clipPath] = diskProxy;
+          return diskProxy;
+        }
+        if (this._foreignPlayable[diskProxy] === undefined) this._verifyForeignProxy(diskProxy, clipPath);
       }
       return null;
+    },
+
+    _isOwnProxy: function (p) {
+      return /\.x264_480p30\.preview\.mp4$/.test(p) || /[\\/]p_[0-9a-f]{6,}\.preview\.mp4$/.test(p) || /[\\/]p[\\/][0-9a-f]{6,}\.mp4$/.test(p);
+    },
+
+    _foreignPlayable: {},
+    _foreignChecked: {},
+
+    _verifyForeignProxy: function (proxyPath, clipPath) {
+      if (this._foreignChecked[proxyPath]) return;
+      this._foreignChecked[proxyPath] = true;
+      var s = this;
+      this._probeStream(proxyPath, function (ok) {
+        s._foreignPlayable[proxyPath] = ok;
+        if (ok) {
+          s._cache[clipPath] = proxyPath;
+          var waiting = s._waiters[clipPath];
+          if (waiting) {
+            delete s._waiters[clipPath];
+            for (var i = 0; i < waiting.length; i++) waiting[i](proxyPath);
+          }
+        } else {
+          dbg('warn', 'Proxy', 'unplayable preview beside clip, rebuilding: ' + proxyPath);
+          try { window.FileSystem.fs.unlinkSync(proxyPath); } catch (e) {}
+          s._dirIndex = {};
+          s._cache[clipPath] = null;
+          var stalled = s._waiters[clipPath];
+          if (stalled) {
+            delete s._waiters[clipPath];
+            for (var j = 0; j < stalled.length; j++) s.request(clipPath, stalled[j], true);
+          }
+        }
+      });
+    },
+
+    _probeStream: function (p, cb) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess || !this._ffprobe) { cb(true); return; }
+      var proc;
+      try {
+        proc = fs.childProcess.spawn(this._ffprobe, [
+          '-v', 'error',
+          '-select_streams', 'v:0',
+          '-show_entries', 'stream=codec_name,pix_fmt',
+          '-of', 'json',
+          p
+        ], { windowsHide: true });
+      } catch (e) {
+        cb(true);
+        return;
+      }
+      this._procs.push(proc);
+      var out = '';
+      var done = false;
+      var finish = function (ok) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s._forget(proc);
+        cb(ok);
+      };
+      var s = this;
+      var timer = setTimeout(function () {
+        s._kill(proc);
+        finish(false);
+      }, 8000);
+      proc.stdout.on('data', function (d) { out += d.toString(); });
+      proc.on('error', function () { finish(true); });
+      proc.on('close', function (code) {
+        if (code !== 0) { finish(false); return; }
+        try {
+          var parsed = JSON.parse(out);
+          var st = parsed && parsed.streams && parsed.streams[0];
+          if (!st) { finish(false); return; }
+          var codec = String(st.codec_name || '').toLowerCase();
+          var pix = String(st.pix_fmt || '').toLowerCase();
+          finish(!!(PLAYABLE_CODECS[codec] && PLAYABLE_PIX_FMTS[pix]));
+        } catch (e) {
+          finish(false);
+        }
+      });
     },
 
     /** playable path for `clipPath`; the callback always runs exactly once, falling back to the original. `urgent` jumps the background queue. */
