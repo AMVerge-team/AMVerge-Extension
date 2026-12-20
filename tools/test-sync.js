@@ -59,6 +59,8 @@ function makeContext() {
   const window = {
     App: null,
     addEventListener() {},
+    setTimeout,
+    clearTimeout,
     location: { href: 'file:///C:/AMVerge/index.html' },
     StorageManager: {
       loadHistory: () => [],
@@ -300,6 +302,7 @@ function testExtendScriptTrimming() {
     this.exists = true;
     this.fsName = filePath;
   };
+  context.File.encode = (value) => value;
   context.ImportOptions = function () {};
   context.app = {
     project: {
@@ -361,10 +364,27 @@ function testSetupAndRuntime() {
   assert.ok(calls[0].args.includes('import importlib.metadata as m; print(m.version("amverge"))'));
   setup._showStep = () => {};
   setup._addTimer = (fn) => fn();
-  let finished = false;
+  const fill = context.document.getElementById('setupProgressFill');
+  setup._checkState = { amverge: false, ffmpeg: false };
+  context.window.AmvergeRuntime.install = (opts, callbacks) => {
+    calls.push({ install: opts });
+    assert.strictEqual(fill.style.width, '2%');
+    callbacks.onStage('Installing AI packages and PyTorch...');
+    assert.strictEqual(context.document.getElementById('setupStatusText').textContent, 'Installing AI packages and PyTorch...');
+    callbacks.onDone(true, 'ok');
+  };
+  context.window.AmvergeRuntime.installFfmpeg = (callbacks) => {
+    calls.push({ installFfmpeg: true });
+    assert.strictEqual(fill.style.width, '52%');
+    callbacks.onStage('Extracting FFmpeg...');
+    assert.strictEqual(context.document.getElementById('setupStatusText').textContent, 'Extracting FFmpeg...');
+    callbacks.onDone(true, 'ok');
+  };
   setup.installAmverge((ok) => { finished = ok; });
   assert.strictEqual(finished, true);
-  assert.deepStrictEqual(Array.from(calls[calls.length - 1].install.extras), ['edge']);
+  assert.strictEqual(fill.style.width, '100%');
+  assert.deepStrictEqual(Array.from(calls[1].install.extras), ['edge']);
+  assert.strictEqual(calls[calls.length - 1].installFfmpeg, true);
 
   const runtimeContext = makeContext();
   const runtimeDir = tempDir('amverge-runtime-');
@@ -442,6 +462,300 @@ async function testCliCandidateFallback() {
   assert.strictEqual(failed, null);
   assert.strictEqual(completed, true);
   assert.deepStrictEqual(commands, ['amverge', 'python']);
+}
+
+async function testDetectProgressIsMonotonic() {
+  const tempRoot = os.tmpdir();
+  const tempDrive = path.parse(tempRoot).root.replace(/[\\/]/g, '').toUpperCase();
+  const otherRoot = (tempDrive === 'D' ? 'E' : 'D') + ':' + path.sep;
+
+  function run(sourcePath, staged) {
+    const context = makeContext();
+    const proc = new EventEmitter();
+    proc.stdout = new EventEmitter();
+    proc.stderr = new EventEmitter();
+    context.window.FileSystem = {
+      path,
+      getTempDir: () => tempRoot,
+      getAppProcessEnv: () => ({}),
+      createFolder() {},
+      // only what _prepareInput touches: a small source and a copy that
+      // completes, so the staging branch is entered without touching a disk
+      fs: staged ? {
+        statSync: () => ({ isFile: () => true, size: 8 }),
+        copyFile: (_src, _dest, done) => done(null)
+      } : null,
+      childProcess: { spawn: () => proc }
+    };
+    load(context, 'AMVerge/js/utils/amvergeHandler.js');
+    const reports = [];
+    context.window.AmvergeHandler.detect(sourcePath, path.join(tempDir('amverge-progress-out-'), 'out'), {
+      method: 'keyframe',
+      cli: { command: 'python', prefix: ['-m', 'amverge'] }
+    }, {
+      onProgress: (pct, msg) => reports.push({ pct, msg })
+    });
+    return { proc, reports };
+  }
+
+  // same drive as temp: no staging copy, so the run opens at the detect base
+  const local = run(path.join(tempRoot, 'episode.mkv'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(local.reports.map((r) => r.pct), [3]);
+
+  // the CLI's 0 is the detect base, so it holds rather than resetting, and
+  // its own 0-100 is stretched across the rest of the scale
+  local.proc.stderr.emit('data', 'PROGRESS|0|Decoding...\n');
+  local.proc.stderr.emit('data', 'PROGRESS|50|Detecting...\n');
+  local.proc.stderr.emit('data', 'PROGRESS|100|Finalizing...\n');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(local.reports.map((r) => r.pct), [3, 3, 51.5, 100]);
+  assert.strictEqual(local.reports[2].msg, 'Detecting...');
+
+  // cross-drive source: the staging bump is the same point on the scale as the
+  // detect base, so the bar no longer climbs to 2 and drops back to 0
+  const staged = run(path.join(otherRoot, 'Library', 'episode.mkv'), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.strictEqual(staged.reports[0].msg, 'Staging video on fast drive...');
+  assert.strictEqual(staged.reports[0].pct, staged.reports[1].pct);
+}
+
+async function testProxyResetDefersDiskWork() {
+  const context = makeContext();
+  const dir = path.join(tempDir('amverge-proxy-'), 'ep');
+  const clip = path.join(dir, 'scene_0000.mp4');
+  const scenes = [];
+  for (let i = 0; i < 30; i++) {
+    scenes.push({ scene_index: i, clip_path: path.join(dir, 'scene_' + String(i).padStart(4, '0') + '.mp4'), clip_mode: 'lossless' });
+  }
+  let stats = 0;
+  let readdirs = 0;
+  context.window.FileSystem = {
+    path,
+    fileExists: () => { stats++; return true; },
+    fs: {
+      statSync: () => { stats++; return { isFile: () => true, size: 0 }; },
+      readdirSync: () => { readdirs++; return []; }
+    },
+    getAppProcessEnv: () => ({}),
+    childProcess: { spawn: () => { throw new Error('no spawn in this test'); } }
+  };
+  load(context, 'AMVerge/js/utils/previewProxy.js');
+  const proxy = context.window.PreviewProxy;
+  proxy.reset(scenes, { _resolveCliCandidates: () => [] });
+  assert.strictEqual(stats, 0, 'reset must not touch the disk before returning');
+  assert.strictEqual(readdirs, 0);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.ok(stats >= 30, 'every clip is classified after the deferred pass');
+  assert.ok(readdirs <= 2, 'one folder is listed once, not once per clip');
+  assert.strictEqual(proxy._clips.length, 30);
+  assert.strictEqual(proxy._serveOriginals, true, 'no binaries means originals are served');
+}
+
+async function testProxyResetFindsDiskProxies() {
+  const context = makeContext();
+  const dir = path.join(tempDir('amverge-proxy2-'), 'ep');
+  const scenes = [];
+  const onDisk = {};
+  for (let i = 0; i < 5; i++) {
+    const p = path.join(dir, 'scene_' + String(i).padStart(4, '0') + '.mp4');
+    scenes.push({ scene_index: i, clip_path: p, clip_mode: 'lossless' });
+    if (i < 3) {
+      const proxyPath = p.replace(/\.mp4$/, '.x264_480p30.preview.mp4');
+      onDisk[proxyPath] = 8;
+    }
+  }
+  context.window.FileSystem = {
+    path,
+    fileExists: () => true,
+    fs: {
+      statSync: (p) => {
+        if (onDisk[p]) return { isFile: () => true, size: onDisk[p] };
+        const err = new Error('ENOENT');
+        err.code = 'ENOENT';
+        throw err;
+      },
+      readdirSync: () => Object.keys(onDisk).map((p) => path.basename(p))
+    },
+    getAppProcessEnv: () => ({}),
+    childProcess: { spawn: () => { throw new Error('no spawn in this test'); } }
+  };
+  load(context, 'AMVerge/js/utils/previewProxy.js');
+  const proxy = context.window.PreviewProxy;
+  proxy.reset(scenes, { _resolveCliCandidates: () => [] });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.deepStrictEqual(proxy._clips.length, 5);
+  assert.strictEqual(proxy._cache[scenes[0].clip_path], scenes[0].clip_path.replace(/\.mp4$/, '.x264_480p30.preview.mp4'));
+  assert.strictEqual(proxy._playable[scenes[0].clip_path], false);
+  assert.strictEqual(proxy._cache[scenes[4].clip_path], undefined, 'no proxy, not reencode: left for probing');
+}
+
+async function testUrgentProxyBuildsForUnplayableClip() {
+  async function run(codec, pixFmt) {
+    const context = makeContext();
+    const dir = path.join(tempDir('amv-urgent-'), 'ep');
+    fs.mkdirSync(dir, { recursive: true });
+    const clip = path.join(dir, 'scene_0000.mp4');
+    fs.writeFileSync(clip, 'x');
+    const ffmpeg = path.join(dir, 'ffmpeg.exe');
+    const ffprobe = path.join(dir, 'ffprobe.exe');
+    fs.writeFileSync(ffmpeg, '');
+    fs.writeFileSync(ffprobe, '');
+
+    const spawned = [];
+    context.window.FileSystem = {
+      path,
+      fs,
+      fileExists: (p) => fs.existsSync(p),
+      createFolder() {},
+      getAppProcessEnv: () => ({}),
+      childProcess: {
+        spawnSync: () => ({ status: 1 }),
+        spawn(cmd, args) {
+          spawned.push(path.basename(cmd));
+          const proc = new EventEmitter();
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          if (path.basename(cmd) === 'ffprobe.exe') {
+            setImmediate(() => {
+              proc.stdout.emit('data', JSON.stringify({ streams: [{ codec_name: codec, pix_fmt: pixFmt }] }));
+              proc.emit('close', 0);
+            });
+          } else {
+            const tmp = args[args.length - 1];
+            setImmediate(() => {
+              fs.writeFileSync(tmp, 'proxy');
+              proc.emit('close', 0);
+            });
+          }
+          return proc;
+        }
+      }
+    };
+    load(context, 'AMVerge/js/utils/previewProxy.js');
+    const proxy = context.window.PreviewProxy;
+    proxy._ffprobe = ffprobe;
+    proxy._ffmpeg = ffmpeg;
+    proxy._canProbe = true;
+    proxy._clips = [clip];
+    proxy._known[clip] = true;
+    proxy._byNormPath[proxy._norm(clip)] = clip;
+    proxy._episode = 1;
+
+    const resolved = [];
+    proxy.request(clip, (p) => resolved.push(p), true);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return { spawned, resolved, proxy, clip };
+  }
+
+  const hevc = await run('hevc', 'yuv420p10le');
+  assert.strictEqual(hevc.proxy._playable[hevc.clip], false, 'HEVC 10-bit is not playable in CEP');
+  assert.ok(hevc.spawned.includes('ffmpeg.exe'), 'an urgent hover on HEVC builds a proxy');
+  assert.strictEqual(path.basename(hevc.resolved[0]), 'scene_0000.x264_480p30.preview.mp4');
+  assert.strictEqual(hevc.proxy.isPending(hevc.clip), false);
+
+  const h264 = await run('h264', 'yuv420p');
+  assert.strictEqual(h264.proxy._playable[h264.clip], true);
+  assert.strictEqual(h264.spawned.includes('ffmpeg.exe'), false, 'H.264 plays as-is, no encode');
+  assert.strictEqual(h264.resolved[0], h264.clip);
+}
+
+async function testPackCheckAvoidsPython() {
+  const context = makeContext();
+  const runtimeDir = path.join(tempDir('amverge-pack-'), 'pyenv');
+  const python = path.join(runtimeDir, 'Scripts', 'python.exe');
+  const sitePackages = path.join(runtimeDir, 'Lib', 'site-packages');
+  fs.mkdirSync(path.dirname(python), { recursive: true });
+  fs.writeFileSync(python, '');
+  for (const name of ['torch', 'cv2', 'spandrel', 'torchvision']) {
+    fs.mkdirSync(path.join(sitePackages, name), { recursive: true });
+  }
+  let spawned = 0;
+  context.window.FileSystem = {
+    path,
+    fs,
+    fileExists: (p) => fs.existsSync(p),
+    getAppProcessEnv: () => ({}),
+    childProcess: {
+      spawnSync: () => { spawned++; throw new Error('must not launch python'); },
+      spawn: () => { throw new Error('no spawn'); }
+    }
+  };
+  context.window.AmvergeRuntime = {
+    runtimeDir: () => runtimeDir,
+    pythonIn: (dir) => path.join(dir, 'Scripts', 'python.exe')
+  };
+  load(context, 'AMVerge/js/utils/aiToolsHandler.js');
+  const ai = context.window.AiToolsHandler;
+
+  assert.strictEqual(ai.checkPackInstalled('upscale'), true);
+  assert.strictEqual(ai.checkPackInstalled('depth'), true);
+  assert.strictEqual(spawned, 0, 'pack checks must not start an interpreter');
+
+  fs.rmSync(path.join(sitePackages, 'spandrel'), { recursive: true, force: true });
+  assert.strictEqual(ai.checkPackInstalled('upscale'), true, 'a fresh result is cached');
+  ai.invalidatePackCache();
+  assert.strictEqual(ai.checkPackInstalled('upscale'), false, 'invalidated check sees the removed module');
+  assert.strictEqual(ai.checkPackInstalled('depth'), true);
+
+  ai.invalidatePackCache();
+  fs.rmSync(path.join(sitePackages, 'torch'), { recursive: true, force: true });
+  assert.strictEqual(ai.checkPackInstalled('depth'), false, 'torch is required by both packs');
+  assert.strictEqual(spawned, 0);
+}
+
+async function testHistorySyncSkipsUnchangedFolder() {
+  const context = makeContext();
+  const baseDir = path.join(tempDir('amverge-hist-'), 'episodes');
+  const epDir = path.join(baseDir, 'ep1');
+  fs.mkdirSync(epDir, { recursive: true });
+  writeJson(path.join(epDir, 'manifest.json'), {
+    source: { videoPath: 'D:\\Library\\ep1.mkv', sceneDetectionMethod: 'keyframe' },
+    scenes: [{ scene_index: 0 }],
+    createdAtUnix: 1700000000
+  });
+  let listings = 0;
+  let manifestStats = 0;
+  const realStat = fs.statSync;
+  context.window.FileSystem = {
+    path,
+    fs: {
+      readdirSync: (p) => { listings++; return fs.readdirSync(p); },
+      statSync: (p) => { if (/manifest\.json$/.test(p)) manifestStats++; return realStat(p); },
+      readFileSync: fs.readFileSync
+    },
+    os,
+    fileExists: (p) => fs.existsSync(p),
+    readFile: (p) => fs.readFileSync(p, 'utf8'),
+    getHomeDir: () => tempDir('amverge-hist-home-'),
+    getAppEpisodesStorageDir: () => baseDir
+  };
+  context.window.StorageManager.loadHistory = () => [];
+  load(context, 'AMVerge/js/components/historyPanel.js');
+  const history = context.window.HistoryPanel;
+
+  history.syncFromDesktopApp();
+  assert.strictEqual(history._appEpisodes.length, 1);
+  assert.strictEqual(listings, 1);
+  const statsAfterFirst = manifestStats;
+
+  history.syncFromDesktopApp();
+  history.syncFromDesktopApp();
+  assert.strictEqual(listings, 1, 'an unchanged folder is not relisted');
+  assert.strictEqual(manifestStats, statsAfterFirst, 'an unchanged folder is not re-stat per episode');
+
+  const ep2 = path.join(baseDir, 'ep2');
+  fs.mkdirSync(ep2, { recursive: true });
+  writeJson(path.join(ep2, 'manifest.json'), {
+    source: { videoPath: 'D:\\Library\\ep2.mkv' },
+    scenes: [{ scene_index: 0 }],
+    createdAtUnix: 1700000001
+  });
+  const future = Date.now() / 1000 + 10;
+  fs.utimesSync(baseDir, future, future);
+  history.syncFromDesktopApp();
+  assert.strictEqual(listings, 2, 'a new episode folder triggers a rescan');
+  assert.strictEqual(history._appEpisodes.length, 2);
 }
 
 function testRuntimeCancellation() {
@@ -529,6 +843,12 @@ const tests = [
   testPremiereSelection,
   testSetupAndRuntime,
   testCliCandidateFallback,
+  testDetectProgressIsMonotonic,
+  testProxyResetDefersDiskWork,
+  testProxyResetFindsDiskProxies,
+  testUrgentProxyBuildsForUnplayableClip,
+  testPackCheckAvoidsPython,
+  testHistorySyncSkipsUnchangedFolder,
   testRuntimeCancellation,
   testBatchInstallerGuards
 ];
