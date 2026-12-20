@@ -42,7 +42,18 @@
         if (rootChanged) {
           this._manifestCache = {};
           this._manifestCacheBaseDir = baseDir;
+          this._baseDirMtime = null;
         }
+
+        var baseMtime = 0;
+        try {
+          var baseStat = window.FileSystem.fs.statSync(baseDir);
+          baseMtime = baseStat ? baseStat.mtimeMs : 0;
+        } catch (e) {
+          baseMtime = 0;
+        }
+        if (!rootChanged && this._baseDirMtime === baseMtime) return;
+        this._baseDirMtime = baseMtime;
 
         var dirs = window.FileSystem.fs.readdirSync(baseDir);
         var episodes = [];
@@ -286,11 +297,13 @@
         var methodLabel = item.method === 'keyframe_detection' || item.method === 'keyframe' ? 'Keyframe' : 'AI TransNetV2';
 
         html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '">';
+        html += '<div class="history-item-source">';
+        if (item.isAppEpisode) {
+          html += '<span class="badge badge-accent">AMVerge App</span>';
+        }
+        html += '</div>';
         html += '<div class="history-item-main">';
         html += '<div class="history-item-name">';
-        if (item.isAppEpisode) {
-          html += '<span class="badge badge-accent" style="font-size:9px;margin-right:6px;padding:1px 5px">AMVerge App</span>';
-        }
         html += this._escHtml(videoName) + '</div>';
         html += '<div class="history-item-meta">';
         html += '<span>' + item.sceneCount + ' scenes</span>';
@@ -299,7 +312,7 @@
         html += '</div>';
         html += '</div>';
         html += '<div class="history-item-actions">';
-        html += '<button class="button button-small button-accent" onclick="HistoryPanel.loadItem(\'' + (item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '') + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder"/></svg> Open</button>';
+        html += '<button class="button button-small button-accent" onclick="HistoryPanel.loadItem(\'' + (item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '') + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder"/></svg><span> Open</span></button>';
         if (!item.isAppEpisode) {
           html += '<button class="button button-small button-danger" onclick="HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
         }
