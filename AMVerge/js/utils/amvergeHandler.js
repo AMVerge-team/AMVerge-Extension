@@ -1,9 +1,12 @@
 (function () {
   var MAX_STAGE_BYTES = 4 * 1024 * 1024 * 1024;
+  var STAGE_PCT = 3;
+  var DETECT_BASE = 3;
 
   var AmvergeHandler = {
     _proc: null,
     _cancelling: false,
+    _lastPct: 0,
     _stagingInFlight: false,
     _stagingDir: '',
     _stagingFile: '',
@@ -18,6 +21,13 @@
     _onPhase1: null,
     _onReencode: null,
 
+    _emitProgress: function (pct, msg, stage) {
+      pct = Math.round(pct * 10) / 10;
+      if (pct < this._lastPct) return;
+      this._lastPct = pct;
+      if (this._onProgress) this._onProgress(pct, msg, stage);
+    },
+
     detect: function (videoPath, outputDir, opts, callbacks) {
       var s = this;
       if (this.isRunning()) {
@@ -28,6 +38,7 @@
       this._outputDir = outputDir;
       this._scenes = [];
       this._cancelling = false;
+      this._lastPct = 0;
       this._stagingDir = '';
       this._stagingFile = '';
       this._onProgress = callbacks.onProgress || null;
@@ -103,7 +114,7 @@
       this._stagingDir = stageDir;
       this._stagingFile = stageFile;
       this._stagingInFlight = true;
-      if (this._onProgress) this._onProgress(2, 'Staging video on fast drive...', 'detect');
+      if (this._onProgress) this._emitProgress(STAGE_PCT, 'Staging video on fast drive...', 'detect');
       dbg('info', 'Amverge', 'Staging cross-drive input to ' + stageFile);
 
       var s = this;
@@ -224,7 +235,7 @@
         return;
       }
 
-      if (this._onProgress) this._onProgress(0, 'Initializing detection...', 'detect');
+      this._emitProgress(DETECT_BASE, 'Initializing detection...', 'detect');
 
       var stderrBuf = '';
       var stderrLog = '';
@@ -242,7 +253,7 @@
             var pct = parseFloat(parts[1]);
             if (isNaN(pct)) pct = 0;
             var msg = parts.length > 2 ? parts.slice(2).join('|') : '';
-            if (s._onProgress) s._onProgress(pct, msg, 'detect');
+            if (s._onProgress) s._emitProgress(DETECT_BASE + pct * (100 - DETECT_BASE) / 100, msg, 'detect');
           } else if (!s._handleEvent(line)) {
             // a scene cut is live progress worth seeing in the console, the rest is cli chatter
             dbg(/^Scene \d+ detected/.test(line) ? 'info' : 'debug', 'CLI', line);
@@ -297,7 +308,7 @@
           var trimmed = stdoutBuf.trim();
           var parsed = JSON.parse(trimmed);
           var scenes = Array.isArray(parsed) ? parsed : (parsed.scenes || []);
-          if (s._onProgress) s._onProgress(100, 'Detected ' + scenes.length + ' scenes', 'done');
+          if (s._onProgress) s._emitProgress(100, 'Detected ' + scenes.length + ' scenes', 'done');
           if (s._onComplete) s._onComplete({ scenes: scenes, output_dir: s._outputDir });
         } catch (e) {
           if (s._onError) s._onError('Failed to parse CLI output: ' + e.message);
