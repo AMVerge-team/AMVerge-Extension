@@ -194,8 +194,13 @@
           var diskProxy = s._existingProxyFor(p);
           var sc = byPath[p];
           if (diskProxy) {
-            s._cache[p] = diskProxy;
-            s._playable[p] = false;
+            if (s._isOwnProxy(diskProxy) || s._foreignPlayable[diskProxy] === true) {
+              s._cache[p] = diskProxy;
+              s._playable[p] = false;
+            } else {
+              s._playable[p] = false;
+              s._verifyForeignProxy(diskProxy, p);
+            }
           } else if (sc && sc.clip_mode === 'reencode') {
             s._cache[p] = p;
             s._playable[p] = true;
@@ -210,7 +215,7 @@
         if (pending.length && s._canProbe) {
           s._probeAll(pending);
         } else {
-          s._serveOriginals = true;
+          if (pending.length) s._serveOriginals = true;
           s._flushWaiters();
         }
       };
@@ -235,8 +240,13 @@
         this._byNormPath[this._norm(p)] = p;
         var diskProxy = this._existingProxyFor(p);
         if (diskProxy) {
-          this._cache[p] = diskProxy;
-          this._playable[p] = false;
+          if (this._isOwnProxy(diskProxy) || this._foreignPlayable[diskProxy] === true) {
+            this._cache[p] = diskProxy;
+            this._playable[p] = false;
+          } else {
+            this._playable[p] = false;
+            this._verifyForeignProxy(diskProxy, p);
+          }
         } else if (scenes[i].clip_mode === 'reencode') {
           this._cache[p] = p;
           this._playable[p] = true;
@@ -249,25 +259,18 @@
 
     /** the playable path for a clip if it is already known, else null */
     cached: function (clipPath) {
-      if (this._serveOriginals) return clipPath;
-      // not a clip means the source video: never worth proxying a whole episode
       if (!this._known[clipPath]) return clipPath;
       if (this._cache[clipPath]) return this._cache[clipPath];
-      // 0ms disk-cache fast path: if the proxy already exists beside the clip, use it.
-      // a file we did not encode has to prove it decodes in CEP first, since a
-      // 10-bit HEVC cut under a .preview.mp4 name paints black in Chromium 53
       var diskProxy = this._existingProxyFor(clipPath);
       if (diskProxy) {
-        if (this._isOwnProxy(diskProxy)) {
-          this._cache[clipPath] = diskProxy;
-          return diskProxy;
-        }
-        if (this._foreignPlayable[diskProxy] === true) {
+        if (this._isOwnProxy(diskProxy) || this._foreignPlayable[diskProxy] === true) {
           this._cache[clipPath] = diskProxy;
           return diskProxy;
         }
         if (this._foreignPlayable[diskProxy] === undefined) this._verifyForeignProxy(diskProxy, clipPath);
+        return null;
       }
+      if (this._serveOriginals) return clipPath;
       return null;
     },
 
@@ -296,6 +299,7 @@
           try { window.FileSystem.fs.unlinkSync(proxyPath); } catch (e) {}
           s._dirIndex = {};
           s._cache[clipPath] = null;
+          if (s._needBuild.indexOf(clipPath) === -1) s._needBuild.push(clipPath);
           var stalled = s._waiters[clipPath];
           if (stalled) {
             delete s._waiters[clipPath];

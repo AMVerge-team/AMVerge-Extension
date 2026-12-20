@@ -799,8 +799,45 @@ async function testProxyResetFindsDiskProxies() {
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.deepStrictEqual(proxy._clips.length, 5);
   assert.strictEqual(proxy._cache[scenes[0].clip_path], scenes[0].clip_path.replace(/\.mp4$/, '.x264_480p30.preview.mp4'));
+  assert.strictEqual(proxy.cached(scenes[0].clip_path), scenes[0].clip_path.replace(/\.mp4$/, '.x264_480p30.preview.mp4'));
   assert.strictEqual(proxy._playable[scenes[0].clip_path], false);
   assert.strictEqual(proxy._cache[scenes[4].clip_path], undefined, 'no proxy, not reencode: left for probing');
+}
+
+async function testAllDiskProxiesStayCachedWithoutServeOriginals() {
+  const context = makeContext();
+  const dir = path.join(tempDir('amv-allcached-'), 'ep');
+  fs.mkdirSync(dir, { recursive: true });
+  const scenes = [];
+  for (let i = 0; i < 4; i++) {
+    const clip = path.join(dir, 'clip_' + String(i).padStart(4, '0') + '.mp4');
+    const proxyPath = path.join(dir, 'clip_' + String(i).padStart(4, '0') + '.x264_480p30.preview.mp4');
+    fs.writeFileSync(clip, 'hevc10');
+    fs.writeFileSync(proxyPath, 'h264');
+    scenes.push({ scene_index: i, clip_path: clip, clip_mode: 'lossless' });
+  }
+  context.window.FileSystem = {
+    path,
+    fs,
+    fileExists: (p) => fs.existsSync(p),
+    getAppProcessEnv: () => ({}),
+    childProcess: {
+      spawnSync: () => ({ status: 1 }),
+      spawn: () => { throw new Error('no probe needed when proxies exist'); }
+    }
+  };
+  load(context, 'AMVerge/js/utils/previewProxy.js');
+  const proxy = context.window.PreviewProxy;
+  proxy.reset(scenes, { _resolveCliCandidates: () => [] });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.strictEqual(proxy._serveOriginals, false);
+  for (let i = 0; i < scenes.length; i++) {
+    const expected = scenes[i].clip_path.replace(/\.mp4$/, '.x264_480p30.preview.mp4');
+    assert.strictEqual(proxy.cached(scenes[i].clip_path), expected);
+    let cbResult = '';
+    proxy.request(scenes[i].clip_path, (p) => { cbResult = p; }, true);
+    assert.strictEqual(cbResult, expected);
+  }
 }
 
 async function testUrgentProxyBuildsForUnplayableClip() {
@@ -1292,6 +1329,7 @@ const tests = [
   testHoverVideoHiddenUntilFrame,
   testProxyResetDefersDiskWork,
   testProxyResetFindsDiskProxies,
+  testAllDiskProxiesStayCachedWithoutServeOriginals,
   testUrgentProxyBuildsForUnplayableClip,
   testForeignPreviewProxyIsProbedBeforeUse,
   testGridVirtualizesTiles,

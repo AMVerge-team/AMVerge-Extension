@@ -50,10 +50,15 @@
             clearTimeout(self._busyTimer);
             self._busyTimer = null;
           }
+          window.VideoPlayer.setBusy(false);
+          if (!finalPath) {
+            window.VideoPlayer.clear();
+            self.empty.style.display = '';
+            return;
+          }
           var fileUrl = window.FileSystem.fileUrl(finalPath);
           dbg('info', 'Preview', 'Loading ' + fileUrl +
               (range ? ' @ ' + range.start + '-' + range.end : ''));
-          window.VideoPlayer.setBusy(false);
           window.VideoPlayer.load(fileUrl, range);
         };
 

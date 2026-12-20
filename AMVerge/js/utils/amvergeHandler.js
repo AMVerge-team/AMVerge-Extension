@@ -57,6 +57,21 @@
 
     _warmed: false,
     _warming: false,
+    _warmProc: null,
+
+    _stopWarmup: function () {
+      if (!this._warmProc) return;
+      var p = this._warmProc;
+      this._warmProc = null;
+      this._warming = false;
+      try {
+        if (process.platform === 'win32' && p.pid) {
+          window.FileSystem.childProcess.execSync('taskkill /F /T /PID ' + p.pid, { windowsHide: true });
+        } else if (p.kill) {
+          p.kill('SIGTERM');
+        }
+      } catch (e) {}
+    },
 
     warmup: function (opts) {
       if (this._warmed || this._warming) return;
@@ -84,11 +99,13 @@
         this._warming = false;
         return;
       }
+      this._warmProc = child;
 
       var settled = false;
       var finish = function () {
         if (settled) return;
         settled = true;
+        if (s._warmProc === child) s._warmProc = null;
         s._warmed = true;
         s._warming = false;
         dbg('info', 'Amverge', 'detector imports warmed');
@@ -97,6 +114,7 @@
       child.on('error', function () {
         if (settled) return;
         settled = true;
+        if (s._warmProc === child) s._warmProc = null;
         s._warming = false;
       });
       child.on('close', finish);
@@ -108,6 +126,7 @@
         if (callbacks && callbacks.onError) callbacks.onError('Already running');
         return;
       }
+      this._stopWarmup();
 
       this._outputDir = outputDir;
       this._scenes = [];
