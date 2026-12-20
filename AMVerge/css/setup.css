@@ -14,12 +14,18 @@
   align-items: center;
   justify-content: center;
   padding: 12px;
+  box-sizing: border-box;
 }
 
 .setup-modal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: 360px;
-  max-width: 94vw;
+  max-width: calc(100% - 24px);
   max-height: 92vh;
+  box-sizing: border-box;
   background: rgba(18, 18, 18, 0.95);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
