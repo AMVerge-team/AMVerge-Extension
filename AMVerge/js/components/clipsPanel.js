@@ -187,6 +187,18 @@
 
     _hoverVid: null,
     _hoverOwner: null,
+    _hoverScrollBound: false,
+
+    _trackHoverScroll: function () {
+      if (this._hoverScrollBound) return;
+      this._hoverScrollBound = true;
+      var s = this;
+      var reposition = function () {
+        if (s._hoverOwner && s._hoverOwner.position) s._hoverOwner.position();
+      };
+      window.addEventListener('scroll', reposition, true);
+      window.addEventListener('resize', reposition);
+    },
 
     _getHoverVideo: function () {
       if (this._hoverVid) return this._hoverVid;
@@ -207,10 +219,8 @@
       if (v) {
         try { v.pause(); } catch (e) {}
         try { v.removeAttribute('src'); v.load(); } catch (e) {}
-        if (v.parentNode) v.parentNode.removeChild(v);
         v.classList.remove('clip-hover-live');
         v.classList.add('clip-hover-parked');
-        document.body.appendChild(v);
       }
       this._hoverOwner = null;
     },
@@ -349,17 +359,25 @@
             if (!hovering || ClipsPanel._isScrolling || idx === ClipsPanel._focusedIdx) return;
             var v = ClipsPanel._getHoverVideo();
 
-            // reuse in place when the same element is already live in this tile:
-            // a removeAttribute('src') plus load() plus reparent makes old Chromium
-            // paint black instead of the first frame
-            var sameTile = v.parentNode === w && ClipsPanel._hoverOwner === ownerState;
-            if (!sameTile) {
-              ClipsPanel._stopSharedHover();
-              v.classList.remove('clip-hover-parked', 'clip-hover-live');
-              w.appendChild(v);
-              ownerState.canvas = v;
-              ClipsPanel._hoverOwner = ownerState;
-            }
+            // the video lives on <body> as a fixed overlay, never inside the tile:
+            // a composited video layer under border-radius + overflow hidden +
+            // contain paint + transform masks to nothing in old Chromium
+            var r = w.getBoundingClientRect();
+            v.style.left = Math.round(r.left) + 'px';
+            v.style.top = Math.round(r.top) + 'px';
+            v.style.width = Math.round(r.width) + 'px';
+            v.style.height = Math.round(r.height) + 'px';
+            v.classList.remove('clip-hover-parked', 'clip-hover-live');
+            ownerState.canvas = v;
+            ClipsPanel._hoverOwner = ownerState;
+            ownerState.position = function () {
+              var rr = w.getBoundingClientRect();
+              v.style.left = Math.round(rr.left) + 'px';
+              v.style.top = Math.round(rr.top) + 'px';
+              v.style.width = Math.round(rr.width) + 'px';
+              v.style.height = Math.round(rr.height) + 'px';
+            };
+            ClipsPanel._trackHoverScroll();
 
             var rate = (ClipsPanel.app && ClipsPanel.app.settings && ClipsPanel.app.settings.gridPreviewSpeed) || 1;
             v.playbackRate = rate;

@@ -467,6 +467,9 @@ async function testCliCandidateFallback() {
 async function testHoverVideoHiddenUntilFrame() {
   const context = makeContext();
   const body = makeElement('body');
+  body.children = [];
+  body.appendChild = (c) => { c.parentNode = body; body.children.push(c); return c; };
+  body.removeChild = (c) => { const i = body.children.indexOf(c); if (i !== -1) body.children.splice(i, 1); c.parentNode = null; return c; };
   const grid = makeElement('div');
 
   function makeEl(tag) {
@@ -535,6 +538,10 @@ async function testHoverVideoHiddenUntilFrame() {
   const scene = (i) => ({ scene_index: i, start_sec: i * 5, end_sec: i * 5 + 5, clip_path: 'D:\\clips\\scene_' + i + '.mp4', thumbnail: '' });
   const tileA = panel._buildTile(scene(0), 0);
   const tileB = panel._buildTile(scene(1), 1);
+
+  tileA.getBoundingClientRect = () => ({ left: 120, top: 340, width: 200, height: 112 });
+  tileB.getBoundingClientRect = () => ({ left: 340, top: 340, width: 200, height: 112 });
+
   const video = panel._getHoverVideo();
 
   const live = () => video._classes.has('clip-hover-live');
@@ -544,20 +551,31 @@ async function testHoverVideoHiddenUntilFrame() {
 
   tileA.dispatch('mouseenter');
   await new Promise((resolve) => setTimeout(resolve, 260));
-  assert.strictEqual(video.parentNode, tileA, 'hover moves the video into the tile');
+  assert.strictEqual(video.parentNode, body, 'the video lives on body, never inside the tile');
+  assert.deepStrictEqual(
+    { left: video.style.left, top: video.style.top, width: video.style.width, height: video.style.height },
+    { left: '120px', top: '340px', width: '200px', height: '112px' },
+    'it is positioned over the tile from its bounding rect'
+  );
   assert.ok(!live(), 'it stays invisible before any frame decodes, so a failed decode shows the thumbnail instead of black');
 
   video.readyState = 4;
   video.dispatch('loadeddata');
   assert.ok(live(), 'loadeddata makes it visible');
 
+  tileA.getBoundingClientRect = () => ({ left: 100, top: 340, width: 200, height: 112 });
+  panel._hoverOwner.position();
+  assert.strictEqual(video.style.left, '100px', 'scroll repositioning follows the tile');
+
   tileA.dispatch('mouseleave');
   assert.ok(parked() && !live(), 'leaving parks it and clears the visible state');
   assert.strictEqual(panel._hoverOwner, null, 'the owner is released');
+  assert.strictEqual(video.parentNode, body, 'parking never reparents it');
 
   tileB.dispatch('mouseenter');
   await new Promise((resolve) => setTimeout(resolve, 260));
-  assert.strictEqual(video.parentNode, tileB, 'the next hover moves it to the new tile');
+  assert.strictEqual(video.parentNode, body, 'the next hover keeps it on body');
+  assert.strictEqual(video.style.left, '340px', 'and moves it over the new tile');
   assert.ok(!live(), 'a new source starts invisible again');
 
   video.readyState = 4;
@@ -566,8 +584,9 @@ async function testHoverVideoHiddenUntilFrame() {
 
   tileB.dispatch('mouseenter');
   await new Promise((resolve) => setTimeout(resolve, 260));
-  assert.strictEqual(video.parentNode, tileB, 're-hovering the same tile keeps the element in place');
-  assert.ok(live(), 'rather than resetting it into a repaint-less state');
+  assert.strictEqual(video.parentNode, body, 're-hovering the same tile still never reparents it');
+  assert.strictEqual(video.style.left, '340px', 'and stays positioned over it');
+  assert.strictEqual(video._attrs.src, 'file:///D:/clips/scene_1.mp4', 'without resetting the source');
 
   panel._stopSharedHover();
   assert.ok(parked() && !live(), 'stop clears both states');
