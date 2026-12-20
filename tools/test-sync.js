@@ -660,6 +660,155 @@ async function testUrgentProxyBuildsForUnplayableClip() {
   assert.strictEqual(h264.resolved[0], h264.clip);
 }
 
+async function testGridVirtualizesTiles() {
+  const context = makeContext();
+  const ROW_H = 100;
+
+  function makeEl(tag) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      children: [],
+      dataset: {},
+      style: {},
+      parentNode: null,
+      _classes: new Set(),
+      _attrs: {},
+      clientHeight: 300,
+      scrollTop: 0,
+      classList: {
+        add(...names) { names.forEach((n) => el._classes.add(n)); },
+        remove(...names) { names.forEach((n) => el._classes.delete(n)); },
+        toggle(n, on) { if (on) el._classes.add(n); else el._classes.delete(n); },
+        contains(n) { return el._classes.has(n); }
+      },
+      setAttribute(k, v) { el._attrs[k] = v; },
+      getAttribute(k) { return el._attrs[k]; },
+      removeAttribute(k) { delete el._attrs[k]; },
+      appendChild(c) {
+        if (c.nodeType === 11) {
+          while (c.children.length) el.appendChild(c.children.shift());
+          return c;
+        }
+        if (c.parentNode) c.parentNode.removeChild(c);
+        c.parentNode = el;
+        el.children.push(c);
+        return c;
+      },
+      insertBefore(c, ref) {
+        const i = el.children.indexOf(ref);
+        if (i === -1) return el.appendChild(c);
+        c.parentNode = el;
+        el.children.splice(i, 0, c);
+        return c;
+      },
+      removeChild(c) {
+        const i = el.children.indexOf(c);
+        if (i !== -1) el.children.splice(i, 1);
+        c.parentNode = null;
+        return c;
+      },
+      replaceChild(next, prev) {
+        const i = el.children.indexOf(prev);
+        if (i !== -1) el.children.splice(i, 1, next);
+        next.parentNode = el;
+        prev.parentNode = null;
+        return prev;
+      },
+      contains(c) { return el === c || el.children.includes(c); },
+      addEventListener(type, fn) {
+        if (!el._listeners) el._listeners = {};
+        if (!el._listeners[type]) el._listeners[type] = [];
+        el._listeners[type].push(fn);
+      },
+      dispatch(type) {
+        const list = el._listeners && el._listeners[type] ? el._listeners[type] : [];
+        list.forEach((fn) => fn());
+      },
+      querySelector() { return null; },
+      querySelectorAll() { return []; }
+    };
+    Object.defineProperty(el, 'offsetTop', {
+      get() {
+        const p = el.parentNode;
+        if (!p) return 0;
+        const i = p.children.indexOf(el);
+        return i < 0 ? 0 : i * ROW_H;
+      },
+      configurable: true
+    });
+    Object.defineProperty(el, 'offsetHeight', { get: () => ROW_H, configurable: true });
+    Object.defineProperty(el, 'className', {
+      get() { return Array.from(el._classes).join(' '); },
+      set(v) { el._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    });
+    return el;
+  }
+
+  const grid = makeEl('div');
+  Object.defineProperty(grid, 'parentElement', { value: null, writable: true });
+  const scroller = makeEl('div');
+  scroller.appendChild(grid);
+  grid.parentElement = scroller;
+
+  Object.defineProperty(grid, 'innerHTML', {
+    set(v) { if (v === '') grid.children.length = 0; },
+    get() { return ''; }
+  });
+  for (let i = 0; i < 200; i++) {
+    const ph = makeEl('div');
+    ph.dataset.index = String(i);
+    grid.appendChild(ph);
+  }
+
+  const doc = {
+    body: makeEl('body'),
+    getElementById(id) { return id === 'clipsGrid' ? grid : null; },
+    createElement: makeEl,
+    createDocumentFragment() {
+      const f = makeEl('fragment');
+      f.nodeType = 11;
+      return f;
+    }
+  };
+  context.window.document = doc;
+  context.window.FileSystem = {
+    path,
+    fs,
+    fileUrl: (p) => 'file:///' + String(p).replace(/\\/g, '/'),
+    fileExists: () => true
+  };
+  context.document = doc;
+  context.window.addEventListener = () => {};
+
+  load(context, 'AMVerge/js/components/clipsPanel.js');
+  const panel = context.window.ClipsPanel;
+  panel.app = { settings: {} };
+
+  const scenes = [];
+  for (let i = 0; i < 200; i++) {
+    scenes.push({ scene_index: i, start_sec: i * 5, end_sec: i * 5 + 5, clip_path: 'D:\\clips\\scene_' + i + '.mp4', thumbnail: '' });
+  }
+
+  panel.loadScenes(scenes);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+
+  const builtCount = () => grid.children.filter((c) => c._attrs['data-built'] === '1').length;
+  const first = builtCount();
+  assert.ok(first > 0, 'some tiles materialize');
+  assert.ok(first < 60, 'only the viewport plus overscan is built, got ' + first);
+  assert.strictEqual(grid.children.length, 200, 'the grid keeps every placeholder for scrollbar height');
+
+  const before = first;
+  scroller.scrollTop = 5000;
+  scroller.dispatch('scroll');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  const after = builtCount();
+  assert.ok(after > before, 'scrolling materializes more tiles');
+  const visibleIdx = panel._visibleIdx;
+  assert.ok(visibleIdx && visibleIdx.first >= 40, 'visible window moved down with the scroll');
+}
+
 async function testPackCheckAvoidsPython() {
   const context = makeContext();
   const runtimeDir = path.join(tempDir('amverge-pack-'), 'pyenv');
@@ -847,6 +996,7 @@ const tests = [
   testProxyResetDefersDiskWork,
   testProxyResetFindsDiskProxies,
   testUrgentProxyBuildsForUnplayableClip,
+  testGridVirtualizesTiles,
   testPackCheckAvoidsPython,
   testHistorySyncSkipsUnchangedFolder,
   testRuntimeCancellation,
