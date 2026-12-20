@@ -133,6 +133,12 @@
       window.ClipsPanel.onSelectionChange(function (count) {
         window.PreviewPanel.updateImportBtn(count);
       });
+
+      if (window.AmvergeHandler && window.AmvergeHandler.warmup) {
+        setTimeout(function () {
+          window.AmvergeHandler.warmup({ cli: s._resolveCliCandidates() });
+        }, 1500);
+      }
     },
 
     bindEvents: function () {

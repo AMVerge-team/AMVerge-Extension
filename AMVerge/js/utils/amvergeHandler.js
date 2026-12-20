@@ -28,6 +28,80 @@
       if (this._onProgress) this._onProgress(pct, msg, stage);
     },
 
+    _hbTimer: null,
+    _hbStart: 0,
+    _hbBase: '',
+    _hbStage: '',
+
+    _startHeartbeat: function (msg, stage) {
+      this._stopHeartbeat();
+      this._hbBase = msg;
+      this._hbStage = stage;
+      this._hbStart = Date.now();
+      var s = this;
+      var id = setInterval(function () {
+        if (s._hbTimer !== id) return;
+        if (!s._onProgress) return;
+        var secs = Math.round((Date.now() - s._hbStart) / 1000);
+        s._onProgress(s._lastPct, s._hbBase + ' ' + secs + 's', s._hbStage);
+      }, 1000);
+      this._hbTimer = id;
+    },
+
+    _stopHeartbeat: function () {
+      if (this._hbTimer) {
+        clearInterval(this._hbTimer);
+        this._hbTimer = null;
+      }
+    },
+
+    _warmed: false,
+    _warming: false,
+
+    warmup: function (opts) {
+      if (this._warmed || this._warming) return;
+      if (this.isRunning()) return;
+      if (!window.FileSystem || !window.FileSystem.childProcess) return;
+
+      opts = opts || {};
+      var cli = opts.cli || { command: opts.pythonPath || 'python', prefix: ['-m', 'amverge'] };
+      var candidates = Array.isArray(cli) ? cli : [cli];
+      if (!candidates.length) candidates = [{ command: 'python', prefix: ['-m', 'amverge'] }];
+
+      var first = candidates[0];
+      var args = (first.prefix || []).concat(['--help']);
+      this._warming = true;
+      var s = this;
+
+      var child;
+      try {
+        child = window.FileSystem.childProcess.spawn(first.command, args, {
+          stdio: ['ignore', 'ignore', 'ignore'],
+          windowsHide: true,
+          env: window.FileSystem.getAppProcessEnv()
+        });
+      } catch (e) {
+        this._warming = false;
+        return;
+      }
+
+      var settled = false;
+      var finish = function () {
+        if (settled) return;
+        settled = true;
+        s._warmed = true;
+        s._warming = false;
+        dbg('info', 'Amverge', 'detector imports warmed');
+      };
+
+      child.on('error', function () {
+        if (settled) return;
+        settled = true;
+        s._warming = false;
+      });
+      child.on('close', finish);
+    },
+
     detect: function (videoPath, outputDir, opts, callbacks) {
       var s = this;
       if (this.isRunning()) {
@@ -235,7 +309,8 @@
         return;
       }
 
-      this._emitProgress(DETECT_BASE, 'Initializing detection...', 'detect');
+      this._emitProgress(DETECT_BASE, 'Loading detector...', 'detect');
+      this._startHeartbeat('Loading detector...', 'detect');
 
       var stderrBuf = '';
       var stderrLog = '';
@@ -249,6 +324,7 @@
           var line = lines[i].trim();
           if (!line) continue;
           if (line.indexOf('PROGRESS|') === 0) {
+            s._stopHeartbeat();
             var parts = line.split('|');
             var pct = parseFloat(parts[1]);
             if (isNaN(pct)) pct = 0;
@@ -336,6 +412,7 @@
     },
 
     _cleanup: function () {
+      this._stopHeartbeat();
       this._proc = null;
       if (!this._stagingInFlight) this._cleanupStaging();
     }
