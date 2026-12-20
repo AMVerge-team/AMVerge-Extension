@@ -122,8 +122,9 @@
       this._updatePackBanner();
     },
 
-    refreshPackStatus: function () {
+    refreshPackStatus: function (force) {
       if (!window.AiToolsHandler) return;
+      if (force && window.AiToolsHandler.invalidatePackCache) window.AiToolsHandler.invalidatePackCache();
       this._packStatus.depth = window.AiToolsHandler.checkPackInstalled('depth');
       this._packStatus.upscale = window.AiToolsHandler.checkPackInstalled('upscale');
       this._updatePackBanner();
@@ -171,7 +172,7 @@
         note: 'Shared with AMVerge Desktop. Model weights download automatically on first run.',
         job: { extras: [kind], gpu: true },
         onFinished: function (ok) {
-          s.refreshPackStatus();
+          s.refreshPackStatus(true);
           if (ok && typeof onDone === 'function') onDone();
         }
       });
@@ -224,7 +225,7 @@
         return;
       }
       var s = this;
-      this.refreshPackStatus();
+      this.refreshPackStatus(true);
       if (!this._packStatus[this._mode]) {
         this.installPack(this._mode, function () { s._prepareAndRun(); });
         return;
