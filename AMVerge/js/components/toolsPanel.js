@@ -187,8 +187,15 @@
       this._selectedLayer = layerMeta || null;
       var el = document.getElementById('toolsInputPath');
       if (el) {
-        el.value = this._selectedLayer ? this._selectedLayer.name : this._inputPath;
-        el.title = this._inputPath;
+        if (this._selectedLayer) {
+          el.value = this._isPremiere()
+            ? (this._selectedLayer.name || 'Clip')
+            : ('Layer #' + this._selectedLayer.index + (this._selectedLayer.name ? ' (' + this._selectedLayer.name + ')' : ''));
+          el.title = (this._selectedLayer.name || '') + (this._inputPath ? ' - ' + this._inputPath : '');
+        } else {
+          el.value = this._inputPath;
+          el.title = this._inputPath;
+        }
       }
     },
 
