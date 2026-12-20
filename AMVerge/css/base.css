@@ -452,11 +452,13 @@ input, select, textarea, button { font-family: var(--font-ui); letter-spacing: 0
 }
 
 .button > .icon:first-child:not(:only-child) {
-  margin-right: 6px;
+  margin-right: 9px;
+  flex-shrink: 0;
 }
 
 .button > * + .icon {
-  margin-left: 6px;
+  margin-left: 9px;
+  flex-shrink: 0;
 }
 
 .button:hover:not(:disabled) {
