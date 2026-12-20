@@ -356,6 +356,7 @@
           };
 
           var startPlaying = function (playable) {
+            if (!playable) return;
             if (!hovering || ClipsPanel._isScrolling || idx === ClipsPanel._focusedIdx) return;
             var v = ClipsPanel._getHoverVideo();
 

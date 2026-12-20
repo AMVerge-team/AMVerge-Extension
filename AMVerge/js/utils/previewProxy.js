@@ -656,9 +656,11 @@
           '-hide_banner', '-loglevel', 'error', '-y',
           '-i', clipPath,
           '-c:v', 'libx264',
-          '-vf', "scale=-2:'min(480,ih)'",
+          '-vf', "scale=-2:'min(480,ih)',format=yuv420p",
           '-preset', 'ultrafast',
           '-crf', '30',
+          '-profile:v', 'baseline',
+          '-level', '3.1',
           '-pix_fmt', 'yuv420p',
           '-movflags', '+faststart',
           '-c:a', 'aac', '-b:a', '96k',
@@ -681,7 +683,8 @@
         clearTimeout(timer);
         s._forget(proc);
         try { fs.fs.unlinkSync(tmp); } catch (e) {}
-        finish(clipPath);
+        dbg('error', 'Proxy', 'encode failed to start for ' + clipPath);
+        finish(null);
       });
       proc.on('close', function (code) {
         clearTimeout(timer);
@@ -694,7 +697,8 @@
           } catch (e) {}
         }
         try { fs.fs.unlinkSync(tmp); } catch (e) {}
-        finish(clipPath);
+        dbg('error', 'Proxy', 'encode exited ' + code + ', leaving clip pending: ' + clipPath);
+        finish(null);
       });
     },
 
@@ -728,7 +732,7 @@
               s._buildFileDirect(c, function (path) {
                 active--;
                 if (ep !== s._episode) return;
-                s._resolve(c, path || c);
+                if (path) s._resolve(c, path);
                 pump();
               });
             })(clip);
@@ -775,7 +779,7 @@
         this._buildFileDirect(clipPath, function (path) {
           if (ep !== s._episode) return;
           delete s._urgent[clipPath];
-          s._resolve(clipPath, path || clipPath);
+          s._resolve(clipPath, path);
           if (s._urgentCount() === 0 && s._resumePrewarm) s._resumePrewarm();
         });
         return;
@@ -811,6 +815,15 @@
     },
 
     _resolve: function (clipPath, playablePath) {
+      if (!playablePath) {
+        dbg('warn', 'Proxy', 'no playable preview for ' + clipPath + ', hover stays on the still');
+        delete this._wantUrgent[clipPath];
+        var stalled = this._waiters[clipPath];
+        if (!stalled) return;
+        delete this._waiters[clipPath];
+        for (var j = 0; j < stalled.length; j++) stalled[j]('');
+        return;
+      }
       this._cache[clipPath] = playablePath;
       delete this._wantUrgent[clipPath];
       var waiting = this._waiters[clipPath];
