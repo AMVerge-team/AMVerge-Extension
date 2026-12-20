@@ -464,6 +464,91 @@ async function testCliCandidateFallback() {
   assert.deepStrictEqual(commands, ['amverge', 'python']);
 }
 
+async function testDetectHeartbeatDuringSilentImport() {
+  const context = makeContext();
+  const proc = new EventEmitter();
+  proc.stdout = new EventEmitter();
+  proc.stderr = new EventEmitter();
+
+  // the heartbeat is a repeating timer, so drive it by hand and let the test
+  // own the clearing. a real interval here keeps the event loop alive forever
+  const ticks = [];
+  context.setInterval = (fn) => {
+    ticks.push(fn);
+    return ticks.length;
+  };
+  context.clearInterval = () => {};
+
+  let spawnedArgs = null;
+  context.window.FileSystem = {
+    path,
+    getTempDir: () => os.tmpdir(),
+    getAppProcessEnv: () => ({}),
+    createFolder() {},
+    childProcess: {
+      spawn: (_cmd, args) => {
+        spawnedArgs = args;
+        return proc;
+      }
+    }
+  };
+  load(context, 'AMVerge/js/utils/amvergeHandler.js');
+  const handler = context.window.AmvergeHandler;
+
+  // the warmup spawns --help once, and the mock returns the same emitter, so
+  // give the warmup its own process to keep the two runs separate
+  const warmProc = new EventEmitter();
+  warmProc.stdout = new EventEmitter();
+  warmProc.stderr = new EventEmitter();
+  let spawnCount = 0;
+  context.window.FileSystem.childProcess.spawn = (_cmd, args) => {
+    spawnCount += 1;
+    spawnedArgs = args;
+    return spawnCount === 1 ? warmProc : proc;
+  };
+
+  handler.warmup({ cli: { command: 'python', prefix: ['-m', 'amverge'] } });
+  assert.ok(spawnedArgs && spawnedArgs.indexOf('--help') !== -1, 'warmup asks the CLI for --help, which pays the whole import graph');
+  handler.warmup({ cli: { command: 'python', prefix: ['-m', 'amverge'] } });
+  assert.strictEqual(spawnCount, 1, 'a second warmup does not spawn again');
+  warmProc.emit('close', 0);
+  assert.strictEqual(handler._warmed, true, 'warmup marks itself done when the CLI exits');
+
+  const reports = [];
+  handler.detect(path.join(os.tmpdir(), 'episode.mkv'), path.join(tempDir('amverge-heartbeat-'), 'out'), {
+    method: 'keyframe',
+    cli: { command: 'python', prefix: ['-m', 'amverge'] }
+  }, {
+    onProgress: (pct, msg) => reports.push({ pct, msg })
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.strictEqual(reports.length, 1, 'one report on spawn, not a stream');
+  assert.ok(/Loading detector/.test(reports[0].msg), 'the label names the real phase, got ' + reports[0].msg);
+  assert.strictEqual(ticks.length, 1, 'exactly one heartbeat timer per run');
+
+  const tick = ticks[0];
+  const beforeTick = reports.length;
+  tick();
+  assert.strictEqual(reports.length, beforeTick + 1, 'a tick reports while the CLI is still silent');
+  assert.ok(/\ds$/.test(reports[reports.length - 1].msg), 'the tick appends elapsed seconds, got ' + reports[reports.length - 1].msg);
+  assert.strictEqual(reports[reports.length - 1].pct, 3, 'the tick holds the detect base rather than inventing progress');
+
+  proc.stderr.emit('data', 'PROGRESS|4|Decoding...\n');
+  assert.strictEqual(handler._hbTimer, null, 'real progress stops the heartbeat');
+  const afterProgress = reports.length;
+  tick();
+  assert.strictEqual(reports.length, afterProgress, 'no further ticks after real progress');
+
+  handler._startHeartbeat('Loading detector...', 'detect');
+  assert.ok(handler._hbTimer, 'heartbeat restarts for a new run');
+  proc.emit('close', 0);
+  assert.strictEqual(handler._hbTimer, null, 'a closed run stops the heartbeat so the modal cannot keep ticking');
+
+  handler._stopHeartbeat();
+  handler._onProgress = null;
+}
+
 async function testDetectProgressIsMonotonic() {
   const tempRoot = os.tmpdir();
   const tempDrive = path.parse(tempRoot).root.replace(/[\\/]/g, '').toUpperCase();
@@ -993,6 +1078,7 @@ const tests = [
   testSetupAndRuntime,
   testCliCandidateFallback,
   testDetectProgressIsMonotonic,
+  testDetectHeartbeatDuringSilentImport,
   testProxyResetDefersDiskWork,
   testProxyResetFindsDiskProxies,
   testUrgentProxyBuildsForUnplayableClip,
@@ -1011,4 +1097,8 @@ const tests = [
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
+}).then(() => {
+  // a failed assertion sets the code but never forces exit, so one leaked handle
+  // from an earlier test would hang the run instead of showing the red line
+  process.exit(process.exitCode || 0);
 });
