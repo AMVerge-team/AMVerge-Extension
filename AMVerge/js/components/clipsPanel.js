@@ -263,7 +263,7 @@
               if (!hovering || ClipsPanel._isScrolling || idx === ClipsPanel._focusedIdx) return;
               var ready = window.PreviewProxy.cached(clipP);
               if (ready) startPlaying(ready);
-              else window.PreviewProxy.request(clipP, startPlaying);
+              else window.PreviewProxy.request(clipP, startPlaying, window.PreviewProxy.isPending(clipP));
             }, 220);
           });
 

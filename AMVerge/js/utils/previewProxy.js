@@ -12,6 +12,8 @@
   var MAX_URGENT = 2;
   var DIRECT_PROBE_CONCURRENCY = 6;
   var DIRECT_PREWARM_CONCURRENCY = 2;
+  var CLASSIFY_BATCH = 24;
+  var CLASSIFY_YIELD_MS = 16;
 
   var PROBE_TIMEOUT = 60000;
   var URGENT_TIMEOUT = 120000;
@@ -149,45 +151,70 @@
 
       if (!scenes || !scenes.length) return;
 
-      // `collect_scenes` names clips optimistically, so some files never exist
       var fs = window.FileSystem;
-      this._known = {};
       var toProbe = [];
       for (var i = 0; i < scenes.length; i++) {
         var p = scenes[i].clip_path || scenes[i].path || '';
-        // one probe per file: scenes that all fall back to the source video must not queue it hundreds of times
         if (!p || this._known[p]) continue;
-        if (fs && fs.fileExists && !fs.fileExists(p)) continue;
         this._clips.push(p);
         this._known[p] = true;
         this._byNormPath[this._norm(p)] = p;
-        // Skip probing clips whose preview proxy is already on disk, or Phase 2
-        // re-encoded clips which smart_cut already wrote as 8-bit H.264 yuv420p
-        var diskProxy = this._existingProxyFor(p);
-        if (diskProxy) {
-          this._cache[p] = diskProxy;
-          this._playable[p] = false;
-        } else if (scenes[i].clip_mode === 'reencode') {
-          this._cache[p] = p;
-          this._playable[p] = true;
-        } else {
-          toProbe.push(p);
-        }
+        toProbe.push(p);
       }
       if (!this._clips.length) return;
-      if (!toProbe.length) return;
 
       this._clis = app && app._resolveCliCandidates ? app._resolveCliCandidates() : null;
       this._resolveBinaries();
-      if (!this._ffprobe &&
-          (!this._clis || !this._clis.length ||
-           !window.FileSystem || !window.FileSystem.childProcess)) {
-        // nothing to build with, so originals are all there is
-        this._serveOriginals = true;
-        return;
-      }
+      this._canProbe = !!(this._ffprobe ||
+        ((this._clis && this._clis.length) && window.FileSystem && window.FileSystem.childProcess));
 
-      this._probeAll(toProbe);
+      this._classifyDeferred(toProbe, scenes);
+    },
+
+    _classifyDeferred: function (toProbe, scenes) {
+      var s = this;
+      var ep = this._episode;
+      var fs = window.FileSystem;
+      var byPath = {};
+      for (var j = 0; j < scenes.length; j++) {
+        var sp = scenes[j].clip_path || scenes[j].path || '';
+        if (sp) byPath[sp] = scenes[j];
+      }
+      var i = 0;
+      var pending = [];
+      var step = function () {
+        if (ep !== s._episode) return;
+        var limit = Math.min(i + CLASSIFY_BATCH, toProbe.length);
+        for (; i < limit; i++) {
+          var p = toProbe[i];
+          if (fs && fs.fileExists && !fs.fileExists(p)) {
+            delete s._known[p];
+            continue;
+          }
+          var diskProxy = s._existingProxyFor(p);
+          var sc = byPath[p];
+          if (diskProxy) {
+            s._cache[p] = diskProxy;
+            s._playable[p] = false;
+          } else if (sc && sc.clip_mode === 'reencode') {
+            s._cache[p] = p;
+            s._playable[p] = true;
+          } else {
+            pending.push(p);
+          }
+        }
+        if (i < toProbe.length) {
+          setTimeout(step, CLASSIFY_YIELD_MS);
+          return;
+        }
+        if (pending.length && s._canProbe) {
+          s._probeAll(pending);
+        } else {
+          s._serveOriginals = true;
+          s._flushWaiters();
+        }
+      };
+      setTimeout(step, 0);
     },
 
     /** add newly materialized clips without discarding probes/proxies already built */
@@ -254,6 +281,10 @@
       this._wantUrgent[clipPath] = true;
       if (this._playable[clipPath] === false) this._buildNow(clipPath);
       else if (this._playable[clipPath] === undefined) this._probeNow(clipPath);
+    },
+
+    isPending: function (clipPath) {
+      return this._known[clipPath] && !this._cache[clipPath];
     },
 
     /** stop every running build and release anything waiting on one */
@@ -349,7 +380,7 @@
       var timer = setTimeout(function () {
         s._kill(proc);
         s._forget(proc);
-        done({ original: clipPath, playable: true });
+        done({ original: clipPath, playable: false });
       }, 10000);
 
       proc.stdout.on('data', function (d) { out += d.toString(); });
@@ -362,14 +393,14 @@
         clearTimeout(timer);
         s._forget(proc);
         if (code !== 0) {
-          done({ original: clipPath, playable: true });
+          done({ original: clipPath, playable: false });
           return;
         }
         try {
           var parsed = JSON.parse(out);
           var st = parsed && parsed.streams && parsed.streams[0];
           if (!st) {
-            done({ original: clipPath, playable: true });
+            done({ original: clipPath, playable: false });
             return;
           }
           var codec = String(st.codec_name || '').toLowerCase();
