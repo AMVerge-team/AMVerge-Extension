@@ -208,6 +208,7 @@
         try { v.pause(); } catch (e) {}
         try { v.removeAttribute('src'); v.load(); } catch (e) {}
         if (v.parentNode) v.parentNode.removeChild(v);
+        v.classList.remove('clip-hover-live');
         v.classList.add('clip-hover-parked');
         document.body.appendChild(v);
       }
@@ -346,18 +347,39 @@
 
           var startPlaying = function (playable) {
             if (!hovering || ClipsPanel._isScrolling || idx === ClipsPanel._focusedIdx) return;
-            ClipsPanel._stopSharedHover();
             var v = ClipsPanel._getHoverVideo();
-            v.classList.remove('clip-hover-parked');
-            w.appendChild(v);
-            ownerState.canvas = v;
-            ClipsPanel._hoverOwner = ownerState;
+
+            // reuse in place when the same element is already live in this tile:
+            // a removeAttribute('src') plus load() plus reparent makes old Chromium
+            // paint black instead of the first frame
+            var sameTile = v.parentNode === w && ClipsPanel._hoverOwner === ownerState;
+            if (!sameTile) {
+              ClipsPanel._stopSharedHover();
+              v.classList.remove('clip-hover-parked', 'clip-hover-live');
+              w.appendChild(v);
+              ownerState.canvas = v;
+              ClipsPanel._hoverOwner = ownerState;
+            }
 
             var rate = (ClipsPanel.app && ClipsPanel.app.settings && ClipsPanel.app.settings.gridPreviewSpeed) || 1;
             v.playbackRate = rate;
 
             var nextSrc = window.FileSystem.fileUrl(playable);
-            v.src = nextSrc;
+            if (v.getAttribute('src') !== nextSrc) {
+              v.classList.remove('clip-hover-live');
+              v.src = nextSrc;
+            }
+
+            if (!v._amvFrameHooked) {
+              v._amvFrameHooked = true;
+              v.addEventListener('loadeddata', function () {
+                if (v.readyState >= 2) v.classList.add('clip-hover-live');
+              });
+              v.addEventListener('error', function () {
+                v.classList.remove('clip-hover-live');
+              });
+            }
+
             var playPromise = v.play();
             if (playPromise && playPromise.catch) {
               playPromise.catch(function () {});

@@ -464,6 +464,115 @@ async function testCliCandidateFallback() {
   assert.deepStrictEqual(commands, ['amverge', 'python']);
 }
 
+async function testHoverVideoHiddenUntilFrame() {
+  const context = makeContext();
+  const body = makeElement('body');
+  const grid = makeElement('div');
+
+  function makeEl(tag) {
+    const el = makeElement(tag);
+    el.children = [];
+    el.parentNode = null;
+    el.dataset = {};
+    el._classes = new Set();
+    el._listeners = {};
+    el._attrs = {};
+    el.classList = {
+      add(...names) { names.forEach((n) => el._classes.add(n)); },
+      remove(...names) { names.forEach((n) => el._classes.delete(n)); },
+      toggle(n, on) { if (on) el._classes.add(n); else el._classes.delete(n); },
+      contains(n) { return el._classes.has(n); }
+    };
+    el.setAttribute = (k, val) => { el._attrs[k] = val; };
+    el.getAttribute = (k) => el._attrs[k];
+    el.removeAttribute = (k) => { delete el._attrs[k]; };
+    el.appendChild = (c) => { c.parentNode = el; el.children.push(c); return c; };
+    el.removeChild = (c) => { const i = el.children.indexOf(c); if (i !== -1) el.children.splice(i, 1); c.parentNode = null; return c; };
+    el.insertBefore = (c, r) => { const i = el.children.indexOf(r); if (i === -1) return el.appendChild(c); c.parentNode = el; el.children.splice(i, 0, c); return c; };
+    el.addEventListener = (t, fn) => { (el._listeners[t] = el._listeners[t] || []).push(fn); };
+    el.dispatch = (t) => { (el._listeners[t] || []).forEach((fn) => fn()); };
+    Object.defineProperty(el, 'className', {
+      get() { return Array.from(el._classes).join(' '); },
+      set(v) { el._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    });
+    if (String(tag).toLowerCase() === 'video') {
+      Object.defineProperty(el, 'src', {
+        get() { return el._src || ''; },
+        set(v) { el._src = v; el._attrs.src = v; }
+      });
+      el.readyState = 0;
+      el.play = () => Promise.resolve();
+      el.pause = () => {};
+      el.load = () => {};
+    }
+    return el;
+  }
+
+  const doc = {
+    body,
+    getElementById(id) { return id === 'clipsGrid' ? grid : null; },
+    createElement: makeEl,
+    createDocumentFragment() { const f = makeEl('fragment'); f.nodeType = 11; return f; }
+  };
+
+  context.window.document = doc;
+  context.document = doc;
+  context.window.FileSystem = {
+    path,
+    fs,
+    fileUrl: (p) => 'file:///' + String(p).replace(/\\/g, '/'),
+    fileExists: () => true
+  };
+  context.window.PreviewProxy = {
+    reset() {}, cached: () => null, isPending: () => false,
+    request(clip, cb) { cb(clip); }
+  };
+
+  load(context, 'AMVerge/js/components/clipsPanel.js');
+  const panel = context.window.ClipsPanel;
+  panel.app = { settings: {} };
+
+  const scene = (i) => ({ scene_index: i, start_sec: i * 5, end_sec: i * 5 + 5, clip_path: 'D:\\clips\\scene_' + i + '.mp4', thumbnail: '' });
+  const tileA = panel._buildTile(scene(0), 0);
+  const tileB = panel._buildTile(scene(1), 1);
+  const video = panel._getHoverVideo();
+
+  const live = () => video._classes.has('clip-hover-live');
+  const parked = () => video._classes.has('clip-hover-parked');
+
+  assert.ok(parked() && !live(), 'the shared video starts parked and invisible');
+
+  tileA.dispatch('mouseenter');
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  assert.strictEqual(video.parentNode, tileA, 'hover moves the video into the tile');
+  assert.ok(!live(), 'it stays invisible before any frame decodes, so a failed decode shows the thumbnail instead of black');
+
+  video.readyState = 4;
+  video.dispatch('loadeddata');
+  assert.ok(live(), 'loadeddata makes it visible');
+
+  tileA.dispatch('mouseleave');
+  assert.ok(parked() && !live(), 'leaving parks it and clears the visible state');
+  assert.strictEqual(panel._hoverOwner, null, 'the owner is released');
+
+  tileB.dispatch('mouseenter');
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  assert.strictEqual(video.parentNode, tileB, 'the next hover moves it to the new tile');
+  assert.ok(!live(), 'a new source starts invisible again');
+
+  video.readyState = 4;
+  video.dispatch('loadeddata');
+  assert.ok(live(), 'and shows once its own frame lands');
+
+  tileB.dispatch('mouseenter');
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  assert.strictEqual(video.parentNode, tileB, 're-hovering the same tile keeps the element in place');
+  assert.ok(live(), 'rather than resetting it into a repaint-less state');
+
+  panel._stopSharedHover();
+  assert.ok(parked() && !live(), 'stop clears both states');
+}
+
 async function testDetectHeartbeatDuringSilentImport() {
   const context = makeContext();
   const proc = new EventEmitter();
@@ -1079,6 +1188,7 @@ const tests = [
   testCliCandidateFallback,
   testDetectProgressIsMonotonic,
   testDetectHeartbeatDuringSilentImport,
+  testHoverVideoHiddenUntilFrame,
   testProxyResetDefersDiskWork,
   testProxyResetFindsDiskProxies,
   testUrgentProxyBuildsForUnplayableClip,

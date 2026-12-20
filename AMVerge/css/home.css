@@ -620,7 +620,12 @@
   object-fit: cover;
   z-index: 1;
   pointer-events: none;
-  background: #080808;
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+
+.clip-hover-video.clip-hover-live {
+  opacity: 1;
 }
 
 .clip-hover-video.clip-hover-parked {
