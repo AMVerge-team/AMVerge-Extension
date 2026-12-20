@@ -19,11 +19,9 @@
   align-items: center;
   padding: 2px;
   border-radius: 999px;
-  background: rgba(14, 14, 14, 0.92);
+  background: rgba(14, 14, 14, 1);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .source-pill-thumb {
@@ -119,9 +117,7 @@
   max-width: 440px;
   border: 1px solid transparent;
   border-radius: var(--radius-xl);
-  background: rgba(14, 14, 14, 0.7);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: rgba(14, 14, 14, 0.97);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6), 0 0 30px rgba(var(--accent-rgb), 0.06);
   position: relative;
   overflow: hidden;
@@ -231,9 +227,7 @@
   padding: 32px 36px;
   width: 100%;
   max-width: 440px;
-  background: rgba(14, 14, 14, 0.85);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: rgba(14, 14, 14, 1);
   /* neutral frame, so the progress bar is the only accent on the card */
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--radius-xl);
@@ -606,6 +600,15 @@
   pointer-events: none;
 }
 
+.clip-wrapper:not([data-built]) {
+  animation: clip-placeholder 1.4s ease-in-out infinite;
+}
+
+@keyframes clip-placeholder {
+  0%, 100% { background: #080808; }
+  50% { background: #111111; }
+}
+
 .clip-hover-video {
   position: absolute;
   top: 0;
@@ -615,9 +618,18 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: none;
   z-index: 1;
   pointer-events: none;
+  background: #080808;
+}
+
+.clip-hover-video.clip-hover-parked {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 
 .clip-wrapper:hover {

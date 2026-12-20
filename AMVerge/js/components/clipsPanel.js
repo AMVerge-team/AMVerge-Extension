@@ -10,9 +10,112 @@
     init: function (app) {
       this.app = app;
       this._bindScrollPerf();
+      this._bindVirtualGrid();
     },
 
     _isScrolling: false,
+
+    _materialized: {},
+    _pendingTiles: [],
+    _visibleIdx: null,
+    _io: null,
+    _visTimer: null,
+    VIRTUAL_OVERSCAN: 6,
+
+    _bindVirtualGrid: function () {
+      var grid = document.getElementById('clipsGrid');
+      if (!grid || grid._amvVirtualBound) return;
+      grid._amvVirtualBound = true;
+      var s = this;
+      var scroller = grid.parentElement;
+      var update = function () {
+        s._visTimer = null;
+        s._visibleIdx = s._measureVisible(grid, scroller);
+        s._materializeVisible(grid);
+      };
+      var schedule = function () {
+        if (s._visTimer) return;
+        s._visTimer = setTimeout(update, 40);
+      };
+      if (typeof IntersectionObserver === 'function') {
+        s._io = new IntersectionObserver(function (entries) {
+          var queue = [];
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) queue.push(entries[i].target);
+          }
+          var k = 0;
+          var chunk = function () {
+            var limit = Math.min(k + 8, queue.length);
+            for (; k < limit; k++) s._materializeTile(grid, queue[k]);
+            if (k < queue.length) setTimeout(chunk, 0);
+          };
+          chunk();
+        }, { root: scroller, rootMargin: '400px 0px' });
+      }
+      scroller.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', schedule);
+    },
+
+    _measureVisible: function (grid, scroller) {
+      var tiles = grid.children;
+      if (!tiles.length) return null;
+      var top = scroller.scrollTop;
+      var bottom = top + scroller.clientHeight;
+      var first = -1;
+      var last = -1;
+      for (var i = 0; i < tiles.length; i++) {
+        var t = tiles[i].offsetTop;
+        var b = t + tiles[i].offsetHeight;
+        if (b >= top && t <= bottom) {
+          if (first === -1) first = i;
+          last = i;
+        }
+      }
+      if (first === -1) return null;
+      return { first: first, last: last };
+    },
+
+    _materializeVisible: function (grid) {
+      if (!this._visibleIdx || !grid.children.length) return;
+      var s = this;
+      var first = Math.max(0, this._visibleIdx.first - this.VIRTUAL_OVERSCAN);
+      var last = Math.min(grid.children.length - 1, this._visibleIdx.last + this.VIRTUAL_OVERSCAN);
+      var i = first;
+      var chunk = function () {
+        var limit = Math.min(i + 8, last + 1);
+        for (; i < limit; i++) {
+          s._materializeTile(grid, grid.children[i]);
+        }
+        if (i <= last) setTimeout(chunk, 0);
+      };
+      chunk();
+    },
+
+    _materializeTile: function (grid, el) {
+      if (!el || el._amvBuilt) return;
+      var idx = el.dataset.index;
+      if (idx === undefined || idx === '') return;
+      var scene = this._sceneByIndex(idx);
+      if (!scene) return;
+      el._amvBuilt = true;
+      var built = this._buildTile(scene, parseInt(idx, 10));
+      built.className = el.className;
+      built.dataset.index = el.dataset.index;
+      built._amvBuilt = true;
+      built.setAttribute('data-built', '1');
+      if (this._io) this._io.unobserve(el);
+      grid.replaceChild(built, el);
+      if (this._io) this._io.observe(built);
+    },
+
+    _sceneByIndex: function (idx) {
+      var want = parseInt(idx, 10);
+      for (var i = 0; i < this._scenes.length; i++) {
+        var s = this._scenes[i];
+        if ((s.scene_index !== undefined ? s.scene_index : i) === want) return s;
+      }
+      return null;
+    },
 
     _bindScrollPerf: function () {
       var grid = document.getElementById('clipsGrid');
@@ -73,6 +176,7 @@
       if (!root) return;
       var videos = root.querySelectorAll('video');
       for (var i = 0; i < videos.length; i++) {
+        if (videos[i] === this._hoverVid) continue;
         try {
           videos[i].pause();
           videos[i].removeAttribute('src');
@@ -82,17 +186,16 @@
     },
 
     _hoverVid: null,
-    _hoverRvfc: null,
     _hoverOwner: null,
 
     _getHoverVideo: function () {
       if (this._hoverVid) return this._hoverVid;
       var v = document.createElement('video');
+      v.className = 'clip-hover-video clip-hover-parked';
       v.muted = true;
       v.loop = true;
       v.playsInline = true;
       v.preload = 'auto';
-      v.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
       document.body.appendChild(v);
       this._hoverVid = v;
       return v;
@@ -102,16 +205,11 @@
       if (owner && this._hoverOwner && this._hoverOwner !== owner) return;
       var v = this._hoverVid;
       if (v) {
-        if (this._hoverRvfc !== null && typeof v.cancelVideoFrameCallback === 'function') {
-          try { v.cancelVideoFrameCallback(this._hoverRvfc); } catch (e) {}
-        }
-        this._hoverRvfc = null;
         try { v.pause(); } catch (e) {}
-      }
-      if (this._hoverOwner && this._hoverOwner.canvas) {
-        var c = this._hoverOwner.canvas;
-        if (c.parentNode) c.parentNode.removeChild(c);
-        this._hoverOwner.canvas = null;
+        try { v.removeAttribute('src'); v.load(); } catch (e) {}
+        if (v.parentNode) v.parentNode.removeChild(v);
+        v.classList.add('clip-hover-parked');
+        document.body.appendChild(v);
       }
       this._hoverOwner = null;
     },
@@ -124,9 +222,46 @@
       grid.innerHTML = '';
       grid.className = 'clips-grid density-' + this._density;
 
+      this._materialized = {};
+      this._pendingTiles = [];
+      this._visibleIdx = null;
+
+      var frag = document.createDocumentFragment();
       for (var i = 0; i < this._scenes.length; i++) {
-        grid.appendChild(this._buildTile(this._scenes[i], i));
+        var s = this._scenes[i];
+        var idx = s.scene_index !== undefined ? s.scene_index : i;
+        var ph = document.createElement('div');
+        ph.className = 'clip-wrapper';
+        ph.dataset.index = idx;
+        if (idx === this._focusedIdx) ph.classList.add('focused');
+        if (this._selected[idx]) ph.classList.add('selected');
+        if (!s.clip_path && !s.path && !s.source_range) ph.classList.add('is-pending-reencode');
+        frag.appendChild(ph);
+        this._pendingTiles.push(ph);
       }
+      grid.appendChild(frag);
+
+      if (this._io) {
+        for (var j = 0; j < this._pendingTiles.length; j++) {
+          this._io.observe(this._pendingTiles[j]);
+        }
+      } else {
+        this._primeVisible(grid);
+      }
+    },
+
+    _primeVisible: function (grid) {
+      var s = this;
+      var scroller = grid.parentElement;
+      var attempt = function (n) {
+        s._visibleIdx = s._measureVisible(grid, scroller);
+        s._materializeVisible(grid);
+        var got = s._visibleIdx;
+        if (n >= 8) return;
+        if (got && got.first <= 0 && got.last >= Math.min(11, grid.children.length - 1)) return;
+        setTimeout(function () { attempt(n + 1); }, 30);
+      };
+      attempt(0);
     },
 
     /** one grid tile, built alone so a clip arriving mid-cut can replace it without a full re-render */
@@ -212,43 +347,17 @@
           var startPlaying = function (playable) {
             if (!hovering || ClipsPanel._isScrolling || idx === ClipsPanel._focusedIdx) return;
             ClipsPanel._stopSharedHover();
-            var canvas = document.createElement('canvas');
-            canvas.className = 'clip-hover-video';
-            canvas.style.display = 'block';
-            w.insertBefore(canvas, overlayEl);
-            ownerState.canvas = canvas;
+            var v = ClipsPanel._getHoverVideo();
+            v.classList.remove('clip-hover-parked');
+            w.appendChild(v);
+            ownerState.canvas = v;
             ClipsPanel._hoverOwner = ownerState;
 
-            var ctx = canvas.getContext('2d');
-            var v = ClipsPanel._getHoverVideo();
             var rate = (ClipsPanel.app && ClipsPanel.app.settings && ClipsPanel.app.settings.gridPreviewSpeed) || 1;
             v.playbackRate = rate;
 
-            var draw = function () {
-              if (ClipsPanel._hoverOwner !== ownerState || !ownerState.canvas) return;
-              if (v.readyState >= 2 && v.videoWidth && v.videoHeight) {
-                var cw = canvas.clientWidth || 160;
-                var ch = canvas.clientHeight || 90;
-                if (canvas.width !== cw || canvas.height !== ch) {
-                  canvas.width = cw;
-                  canvas.height = ch;
-                }
-                try { ctx.drawImage(v, 0, 0, cw, ch); } catch (e) {}
-              }
-              if (!v.paused && !v.ended && typeof v.requestVideoFrameCallback === 'function') {
-                ClipsPanel._hoverRvfc = v.requestVideoFrameCallback(draw);
-              }
-            };
-
             var nextSrc = window.FileSystem.fileUrl(playable);
-            if (v.getAttribute('src') !== nextSrc) {
-              v.src = nextSrc;
-            } else {
-              try { v.currentTime = 0; } catch (e) {}
-            }
-            if (typeof v.requestVideoFrameCallback === 'function') {
-              ClipsPanel._hoverRvfc = v.requestVideoFrameCallback(draw);
-            }
+            v.src = nextSrc;
             var playPromise = v.play();
             if (playPromise && playPromise.catch) {
               playPromise.catch(function () {});
@@ -325,6 +434,12 @@
         // the appear animation is for a grid arriving all at once. replaying it
         // on every clip that finishes cutting would make the grid twitch
         fresh.classList.remove('clip-appear');
+        fresh._amvBuilt = true;
+        fresh.setAttribute('data-built', '1');
+        if (this._io) {
+          this._io.unobserve(old);
+          this._io.observe(fresh);
+        }
         grid.replaceChild(fresh, old);
         return;
       }
