@@ -21,6 +21,67 @@
     return String(window.App.settings[name] || '').trim();
   }
 
+  function psQuote(val) {
+    return "'" + String(val || '').replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&') + "'";
+  }
+
+  function parseFilterExtensions(filter) {
+    if (!filter) return [];
+    var parts = String(filter).split('|');
+    var exts = [];
+    for (var i = 1; i < parts.length; i += 2) {
+      var patterns = parts[i].split(';');
+      for (var j = 0; j < patterns.length; j++) {
+        var pat = patterns[j].trim();
+        if (pat === '*.*' || pat === '*') return [];
+        var m = pat.match(/^\*\.([a-zA-Z0-9]+)$/);
+        if (m && exts.indexOf(m[1].toLowerCase()) === -1) {
+          exts.push(m[1].toLowerCase());
+        }
+      }
+    }
+    return exts;
+  }
+
+  function existingDirectory(dir) {
+    if (!dir || !fs) return '';
+    try {
+      var resolved = path ? path.resolve(dir) : dir;
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) return resolved;
+    } catch (e) {}
+    return '';
+  }
+
+  function macChoose(kind, promptText, startFolder, exts) {
+    var validStart = existingDirectory(startFolder);
+    var expr = 'choose ' + kind + ' with prompt (item 1 of argv)';
+    var args = [promptText];
+    if (validStart) {
+      args.push(validStart);
+      expr += ' default location (POSIX file (item ' + args.length + ' of argv) as alias)';
+    }
+    if (exts && exts.length) {
+      var startIdx = args.length + 1;
+      args = args.concat(exts);
+      expr += ' of type (items ' + startIdx + ' thru ' + args.length + ' of argv)';
+    }
+    var script = 'on run argv\n  return POSIX path of (' + expr + ')\nend run';
+    var res = childProcess.execFileSync('osascript', ['-e', script, '--'].concat(args), {
+      encoding: 'utf8',
+      timeout: 300000
+    });
+    return (res || '').trim();
+  }
+
+  function runPsDialog(psLines) {
+    var result = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psLines.join('; ')], {
+      encoding: 'utf8',
+      timeout: 300000,
+      windowsHide: true
+    });
+    return (result || '').trim();
+  }
+
   var FileSystem = {
     fs: fs,
     path: path,
@@ -132,9 +193,17 @@
     },
 
     fileUrl: function (filePath) {
-      return 'file:///' + encodeURI(String(filePath || '').replace(/\\/g, '/'))
+      var normalized = String(filePath || '').replace(/\\/g, '/');
+      var encoded = encodeURI(normalized)
         .replace(/#/g, '%23')
         .replace(/\?/g, '%3F');
+      if (process.platform === 'win32' && normalized.indexOf('//') === 0) {
+        return 'file:' + encoded;
+      }
+      if (normalized.charAt(0) === '/') {
+        return 'file://' + encoded.replace(/^\/+/, '/');
+      }
+      return 'file:///' + encoded;
     },
 
     getExtension: function (filePath) {
@@ -195,24 +264,24 @@
     chooseFile: function (title, startFolder, filter) {
       if (!childProcess) return '';
       try {
+        var promptText = title || 'Select video';
         filter = filter || 'Video files|*.mp4;*.mkv;*.mov;*.avi;*.webm|All files|*.*';
         startFolder = startFolder || '';
-        var psScript = [
+        if (process.platform === 'darwin') {
+          return macChoose('file', promptText, startFolder, parseFilterExtensions(filter));
+        }
+        if (process.platform !== 'win32') return '';
+        var psLines = [
           '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$f = New-Object System.Windows.Forms.OpenFileDialog',
-          '$f.Title = "' + (title || 'Select video').replace(/'/g, "''") + '"',
-          '$f.Filter = "' + filter.replace(/'/g, "''") + '"',
-          startFolder ? '$f.InitialDirectory = "' + startFolder.replace(/'/g, "''") + '"' : '',
-          '$f.Multiselect = $false',
-          'if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { "" }'
-        ].join('; ');
-        var result = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
-          encoding: 'utf8',
-          timeout: 30000,
-          windowsHide: true
-        });
-        return (result || '').trim();
+          '$f.Title = ' + psQuote(promptText),
+          '$f.Filter = ' + psQuote(filter)
+        ];
+        if (startFolder) psLines.push('$f.InitialDirectory = ' + psQuote(startFolder));
+        psLines.push('$f.Multiselect = $false');
+        psLines.push("if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { '' }");
+        return runPsDialog(psLines);
       } catch (e) {
         return '';
       }
@@ -221,20 +290,22 @@
     chooseFolder: function (title, startFolder) {
       if (!childProcess) return '';
       try {
-        var psScript = [
+        var promptText = title || 'Select folder';
+        startFolder = startFolder || '';
+        if (process.platform === 'darwin') {
+          var out = macChoose('folder', promptText, startFolder);
+          return out.length > 1 ? out.replace(/\/+$/, '') : out;
+        }
+        if (process.platform !== 'win32') return '';
+        var psLines = [
           '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$f = New-Object System.Windows.Forms.FolderBrowserDialog',
-          '$f.Description = "' + (title || 'Select folder').replace(/'/g, "''") + '"',
-          startFolder ? '$f.SelectedPath = "' + startFolder.replace(/'/g, "''") + '"' : '',
-          'if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.SelectedPath } else { "" }'
-        ].join('; ');
-        var result = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
-          encoding: 'utf8',
-          timeout: 30000,
-          windowsHide: true
-        });
-        return (result || '').trim();
+          '$f.Description = ' + psQuote(promptText)
+        ];
+        if (startFolder) psLines.push('$f.SelectedPath = ' + psQuote(startFolder));
+        psLines.push("if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.SelectedPath } else { '' }");
+        return runPsDialog(psLines);
       } catch (e) {
         return '';
       }
@@ -262,17 +333,22 @@
     /** this extension's own folder, for reaching bundled binaries */
     getExtensionRoot: function () {
       try {
-        if (window.__adobe_cep_ && window.__adobe_cep_.getSystemPath) {
-          var viaCep = window.__adobe_cep_.getSystemPath('extension');
+        if (window.__adobe_cep__ && window.__adobe_cep__.getSystemPath) {
+          var viaCep = window.__adobe_cep__.getSystemPath('extension');
           if (viaCep) return viaCep;
         }
       } catch (e) {}
 
-      // outside a CEP host (tests, a plain browser) fall back to the page URL,
-      // which is <extension>/index.html
       try {
-        var href = decodeURI(window.location.href).replace(/^file:\/{2,3}/, '');
-        return this.path.dirname(href.split('?')[0].split('#')[0]);
+        var raw = String(window.location.href || '').split('?')[0].split('#')[0];
+        var href = decodeURIComponent(raw);
+        if (/^file:\/\/(?:localhost)?\//i.test(href)) {
+          href = href.replace(/^file:\/\/(?:localhost)?/i, '');
+          if (/^\/[A-Za-z]:\//.test(href)) href = href.slice(1);
+        } else {
+          href = href.replace(/^file:/i, '');
+        }
+        return this.path.dirname(href);
       } catch (e) {
         return '';
       }
@@ -403,19 +479,20 @@
         }
       }
 
-      var local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
-      var roaming = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
-      var appSupport = path.join(home, 'Library', 'Application Support');
-
-      // shared, product-named
-      roots.push(path.join(local, 'AMVerge', 'runtime'));
-      roots.push(path.join(appSupport, 'AMVerge', 'runtime'));
-      roots.push(path.join(home, '.local', 'share', 'AMVerge', 'runtime'));
-
-      // legacy, app-owned
-      roots.push(path.join(roaming, 'app.amverge'));
-      roots.push(path.join(appSupport, 'app.amverge'));
-      roots.push(path.join(home, '.local', 'share', 'app.amverge'));
+      if (process.platform === 'win32') {
+        var local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+        var roaming = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+        roots.push(path.join(local, 'AMVerge', 'runtime'));
+        roots.push(path.join(roaming, 'app.amverge'));
+      } else if (process.platform === 'darwin') {
+        var appSupport = path.join(home, 'Library', 'Application Support');
+        roots.push(path.join(appSupport, 'AMVerge', 'runtime'));
+        roots.push(path.join(appSupport, 'app.amverge'));
+      } else {
+        var xdgData = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share');
+        roots.push(path.join(xdgData, 'AMVerge', 'runtime'));
+        roots.push(path.join(xdgData, 'app.amverge'));
+      }
 
       return roots;
     },
