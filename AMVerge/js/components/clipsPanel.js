@@ -25,9 +25,10 @@
     _bindVirtualGrid: function () {
       var grid = document.getElementById('clipsGrid');
       if (!grid || grid._amvVirtualBound) return;
+      var scroller = grid.parentElement;
+      if (!scroller) return;
       grid._amvVirtualBound = true;
       var s = this;
-      var scroller = grid.parentElement;
       var update = function () {
         s._visTimer = null;
         s._visibleIdx = s._measureVisible(grid, scroller);
@@ -92,7 +93,7 @@
     },
 
     _materializeTile: function (grid, el) {
-      if (!el || el._amvBuilt) return;
+      if (!el || el._amvBuilt || el.parentNode !== grid) return;
       var idx = el.dataset.index;
       if (idx === undefined || idx === '') return;
       var scene = this._sceneByIndex(idx);
@@ -105,7 +106,6 @@
       built.setAttribute('data-built', '1');
       if (this._io) this._io.unobserve(el);
       grid.replaceChild(built, el);
-      if (this._io) this._io.observe(built);
     },
 
     _sceneByIndex: function (idx) {
@@ -155,6 +155,7 @@
       if (window.PreviewProxy) window.PreviewProxy.reset(scenes, this.app);
       this.render();
       this._renderCount();
+      this._notify();
     },
 
     _density: 'normal',
@@ -229,6 +230,12 @@
       var grid = document.getElementById('clipsGrid');
       if (!grid) return;
       this._bindScrollPerf();
+      this._bindVirtualGrid();
+      if (this._visTimer) {
+        clearTimeout(this._visTimer);
+        this._visTimer = null;
+      }
+      if (this._io) this._io.disconnect();
       this._releaseVideos(grid);
       grid.innerHTML = '';
       grid.className = 'clips-grid density-' + this._density;
@@ -264,6 +271,7 @@
     _primeVisible: function (grid) {
       var s = this;
       var scroller = grid.parentElement;
+      if (!scroller) return;
       var attempt = function (n) {
         s._visibleIdx = s._measureVisible(grid, scroller);
         s._materializeVisible(grid);
@@ -477,10 +485,7 @@
         fresh.classList.remove('clip-appear');
         fresh._amvBuilt = true;
         fresh.setAttribute('data-built', '1');
-        if (this._io) {
-          this._io.unobserve(old);
-          this._io.observe(fresh);
-        }
+        if (this._io) this._io.unobserve(old);
         grid.replaceChild(fresh, old);
         return;
       }
