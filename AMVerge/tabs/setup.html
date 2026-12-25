@@ -41,6 +41,11 @@
         <h2>Installing Backend</h2>
         <div class="progress-bar"><div class="progress-fill" id="setupProgressFill" style="width:0%"></div></div>
         <p id="setupStatusText">Installing amverge package...</p>
+        <div id="setupInstallActions" style="margin-top:8px;display:none;gap:6px;flex-wrap:wrap">
+          <button class="button button-accent" onclick="App._setupInstall()">Retry</button>
+          <button class="button" onclick="ToolsSetup.runCheck()">Back</button>
+          <button class="button" onclick="App._setupSkip()">Skip</button>
+        </div>
       </div>
       <div id="setupComplete" class="setup-step" style="display:none">
         <h2><svg class="icon" style="color:var(--accent)"><use href="#icon-check"/></svg> Ready</h2>

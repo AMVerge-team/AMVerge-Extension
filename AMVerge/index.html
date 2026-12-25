@@ -174,13 +174,13 @@
 
   <div id="cacheFullModal" class="modal-overlay" style="display:none">
     <div class="modal-content" style="max-width:340px;text-align:center">
-      <svg class="icon" style="width:36px;height:36px;color:#f59e0b;margin:0 auto 10px;display:block"><use href="#icon-alert-triangle"/></svg>
+      <svg class="icon" style="width:36px;height:36px;color:#f59e0b;margin:0 auto 10px;display:block"><use href="#icon-warn"/></svg>
       <h2 class="modal-title" style="color:#f59e0b">Episode Cache Full</h2>
       <p id="cacheFullDesc" class="modal-desc"></p>
       <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap">
         <button class="button" onclick="App.closeCacheFullModal()">Cancel</button>
         <button class="button" onclick="App.openHistoryFromCacheModal()">Open History</button>
-        <button class="button button-primary" onclick="App.continuePendingDetection()">Continue Anyway</button>
+        <button class="button button-accent" onclick="App.continuePendingDetection()">Continue Anyway</button>
       </div>
     </div>
   </div>
@@ -252,14 +252,14 @@
         <p class="aid-lede" id="aiInstallLede">
           You don't have <strong>TransNetV2</strong> installed. Would you like to install it now?
         </p>
-        <p class="aid-note">
+        <p class="aid-note" id="aiInstallNote">
           Finds scene cuts with AI. More accurate than keyframe detection, and fast on an
           NVIDIA GPU.
         </p>
         <dl class="aid-facts">
-          <div>
+          <div id="aiInstallDownloadRow">
             <dt>Download</dt>
-            <dd>~2.7 GB (includes PyTorch)</dd>
+            <dd id="aiInstallDownload">~2.7 GB (includes PyTorch)</dd>
           </div>
           <div>
             <dt>Installing into</dt>
@@ -268,7 +268,7 @@
         </dl>
         <div class="aid-buttons">
           <button type="button" class="aid-btn" onclick="AiInstallModal.close()">Not now</button>
-          <button type="button" class="aid-btn aid-btn-primary" onclick="AiInstallModal.install()">Install</button>
+          <button type="button" class="aid-btn aid-btn-primary" id="aiInstallActionBtn" onclick="AiInstallModal.install()">Install</button>
         </div>
       </div>
 

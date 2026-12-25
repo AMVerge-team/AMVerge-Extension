@@ -54,8 +54,12 @@
       }
     },
 
+    _checkSeq: 0,
+
     runCheck: function () {
       var s = this;
+      this._checkSeq = (this._checkSeq || 0) + 1;
+      var seq = this._checkSeq;
       this._resolvedPython = null;
       this._showStep('check');
       var results = document.getElementById('setupCheckResults');
@@ -80,24 +84,20 @@
       }
       results.innerHTML = html;
 
-      this._addTimer(function () { s._checkPython(); }, 200);
+      this._addTimer(function () { s._checkPython(seq); }, 120);
     },
 
     _resolvedPython: null,
 
-    _resolvePythonCandidate: function () {
-      if (this._resolvedPython) return this._resolvedPython;
-
+    _pythonCandidates: function () {
       var fs = window.FileSystem;
-      if (!fs || !fs.childProcess) return null;
-
       var candidates = [];
 
       if (window.App && window.App.settings && window.App.settings.pythonPath) {
         candidates.push({ cmd: window.App.settings.pythonPath, args: [], isFile: true });
       }
 
-      if (fs.getAppAiPython) {
+      if (fs && fs.getAppAiPython) {
         var shared = fs.getAppAiPython();
         if (shared) candidates.push({ cmd: shared, args: [], isFile: true });
       }
@@ -114,121 +114,195 @@
       candidates.push({ cmd: 'python3.11', args: [], isFile: false });
       candidates.push({ cmd: 'python3', args: [], isFile: false });
       candidates.push({ cmd: 'python', args: [], isFile: false });
+      return candidates;
+    },
 
+    _execAsync: function (cmd, args, timeout, cb) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess) return cb(new Error('No child_process'), '', '');
+      var opts = { encoding: 'utf8', timeout: timeout || 5000, windowsHide: true };
+      if (typeof fs.childProcess.execFile === 'function') {
+        fs.childProcess.execFile(cmd, args, opts, function (err, stdout, stderr) {
+          cb(err || null, stdout || '', stderr || '');
+        });
+        return;
+      }
+      if (typeof fs.childProcess.execFileSync === 'function') {
+        try {
+          var out = fs.childProcess.execFileSync(cmd, args, opts);
+          cb(null, String(out || ''), '');
+        } catch (e) {
+          cb(e, '', '');
+        }
+        return;
+      }
+      try {
+        var res = fs.childProcess.spawnSync(cmd, args, opts);
+        var err = (res && (res.error || res.status !== 0)) ? (res.error || new Error('exit ' + res.status)) : null;
+        cb(err, (res && res.stdout) || '', (res && res.stderr) || '');
+      } catch (e) {
+        cb(e, '', '');
+      }
+    },
+
+    _resolvePythonCandidate: function () {
+      if (this._resolvedPython) return this._resolvedPython;
+
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess) return null;
+
+      var candidates = this._pythonCandidates();
       for (var i = 0; i < candidates.length; i++) {
         var c = candidates[i];
         if (c.isFile && !fs.fileExists(c.cmd)) continue;
-
         try {
-          var checkArgs = c.args.concat(['--version']);
-          var res = fs.childProcess.spawnSync(c.cmd, checkArgs, {
-            encoding: 'utf8', timeout: 5000, windowsHide: true
+          var res = fs.childProcess.spawnSync(c.cmd, c.args.concat(['--version']), {
+            encoding: 'utf8',
+            timeout: 5000,
+            windowsHide: true
           });
-          var out = ((res.stdout || '') + (res.stderr || '')).trim();
-          var match = out.match(/Python\s+([0-9]+)\.([0-9]+)/i);
+          var out = ((res && res.stdout) || '') + ((res && res.stderr) || '');
+          var match = out.trim().match(/Python\s+([0-9]+)\.([0-9]+)/i);
           if (match) {
             var major = parseInt(match[1], 10);
             var minor = parseInt(match[2], 10);
             if (major === 3 && minor >= 11) {
-              this._resolvedPython = {
-                cmd: c.cmd,
-                args: c.args,
-                versionStr: out
-              };
+              this._resolvedPython = { cmd: c.cmd, args: c.args, versionStr: out.trim() };
               return this._resolvedPython;
             }
           }
         } catch (e) {}
       }
-
       return null;
     },
 
-    _checkPython: function () {
+    _resolvePythonCandidateAsync: function (cb) {
+      if (this._resolvedPython) return cb(this._resolvedPython);
+
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess) return cb(null);
+
+      var candidates = this._pythonCandidates();
       var s = this;
+      var idx = 0;
+      var tryNext = function () {
+        while (idx < candidates.length) {
+          var c = candidates[idx++];
+          if (c.isFile && !fs.fileExists(c.cmd)) continue;
+          s._execAsync(c.cmd, c.args.concat(['--version']), 5000, function (err, stdout, stderr) {
+            var out = (String(stdout || '') + String(stderr || '')).trim();
+            var match = out.match(/Python\s+([0-9]+)\.([0-9]+)/i);
+            if (!err && match) {
+              var major = parseInt(match[1], 10);
+              var minor = parseInt(match[2], 10);
+              if (major === 3 && minor >= 11) {
+                s._resolvedPython = { cmd: c.cmd, args: c.args, versionStr: out };
+                cb(s._resolvedPython);
+                return;
+              }
+            }
+            tryNext();
+          });
+          return;
+        }
+        cb(null);
+      };
+      tryNext();
+    },
+
+    _checkPython: function (seq) {
+      var s = this;
+      if (seq !== undefined && seq !== this._checkSeq) return;
       if (!window.FileSystem || !window.FileSystem.childProcess) {
         this._markCheck('python', 'fail', 'No Node.js access');
         return;
       }
 
-      var py = this._resolvePythonCandidate();
-      if (py) {
-        s._markCheck('python', 'pass', py.versionStr);
-        this._addTimer(function () { s._checkAmverge(); }, 100);
-      } else {
-        var foundVer = '';
-        try {
-          var r = window.FileSystem.childProcess.spawnSync('python', ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
-          foundVer = ((r.stdout || '') + (r.stderr || '')).trim();
-        } catch (e) {}
-
-        if (foundVer) {
-          s._markCheck('python', 'fail', foundVer + ' (requires Python 3.11+)');
-        } else {
-          s._markCheck('python', 'fail', 'Not found (requires Python 3.11+)');
+      this._resolvePythonCandidateAsync(function (py) {
+        if (seq !== undefined && seq !== s._checkSeq) return;
+        if (py) {
+          s._markCheck('python', 'pass', py.versionStr);
+          s._addTimer(function () { s._checkAmverge(seq); }, 80);
+          return;
         }
-      }
+        s._execAsync('python', ['--version'], 5000, function (_err, stdout, stderr) {
+          if (seq !== undefined && seq !== s._checkSeq) return;
+          var foundVer = (String(stdout || '') + String(stderr || '')).trim();
+          if (foundVer) {
+            s._markCheck('python', 'fail', foundVer + ' (requires Python 3.11+)');
+          } else {
+            s._markCheck('python', 'fail', 'Not found (requires Python 3.11+)');
+          }
+          s._markCheck('amverge', 'fail', 'Requires Python 3.11+');
+          s._addTimer(function () { s._checkFfmpeg(seq); }, 80);
+        });
+      });
     },
 
-    _checkAmverge: function () {
+    _checkAmverge: function (seq) {
       var s = this;
-      var py = this._resolvePythonCandidate();
+      if (seq !== undefined && seq !== this._checkSeq) return;
+      var py = this._resolvedPython;
       var cmd = py ? py.cmd : 'python';
       var baseArgs = py ? py.args.slice() : [];
 
-      try {
-        var checkArgs = baseArgs.concat(['-c', 'import importlib.metadata as m; print(m.version("amverge"))']);
-        var result = window.FileSystem.childProcess.execFileSync(cmd, checkArgs, { encoding: 'utf8', timeout: 10000, windowsHide: true });
-        var ver = (result || '').trim();
-        s._markCheck('amverge', 'pass', ver ? 'Version: ' + ver : 'Installed');
-        this._addTimer(function () { s._checkFfmpeg(); }, 100);
-      } catch (e) {
-        s._markCheck('amverge', 'fail', 'Not installed');
-      }
+      var checkArgs = baseArgs.concat(['-c', 'import importlib.metadata as m; print(m.version("amverge"))']);
+      this._execAsync(cmd, checkArgs, 10000, function (err, stdout) {
+        if (seq !== undefined && seq !== s._checkSeq) return;
+        if (!err) {
+          var ver = String(stdout || '').trim();
+          s._markCheck('amverge', 'pass', ver ? 'Version: ' + ver : 'Installed');
+        } else {
+          s._markCheck('amverge', 'fail', 'Not installed');
+        }
+        s._addTimer(function () { s._checkFfmpeg(seq); }, 80);
+      });
     },
 
-    _checkFfmpeg: function () {
+    _checkFfmpeg: function (seq) {
       var s = this;
+      if (seq !== undefined && seq !== this._checkSeq) return;
       var fs = window.FileSystem;
-      
-      // Check portable FFmpeg first (installed by AMVerge)
+
       var portableFfmpeg = fs.getPortableFfmpeg ? fs.getPortableFfmpeg() : null;
       if (portableFfmpeg) {
-        s._markCheck('ffmpeg', 'pass', 'Portable: ' + fs.path.basename(fs.path.dirname(portableFfmpeg)));
-        this._addTimer(function () { s._checkGpu(); }, 100);
+        var parentDir = fs.path.basename(fs.path.dirname(portableFfmpeg));
+        var label = (parentDir && parentDir.toLowerCase() !== 'bin') ? ('Portable (' + parentDir + ')') : 'Portable (AMVerge)';
+        s._markCheck('ffmpeg', 'pass', label);
+        this._addTimer(function () { s._checkGpu(seq); }, 80);
         return;
       }
-      
-      // Check PATH
-      try {
-        var result = fs.childProcess.execFileSync('ffmpeg', ['-version'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
-        s._markCheck('ffmpeg', 'pass', 'Found in PATH');
-        this._addTimer(function () { s._checkGpu(); }, 100);
-      } catch (e) {
-        // FFmpeg not found anywhere - this is a blocking issue
-        s._markCheck('ffmpeg', 'fail', 'Not found (required for video processing)');
-        this._addTimer(function () { s._checkGpu(); }, 100);
-      }
+
+      this._execAsync('ffmpeg', ['-version'], 5000, function (err) {
+        if (seq !== undefined && seq !== s._checkSeq) return;
+        if (!err) {
+          s._markCheck('ffmpeg', 'pass', 'Found in PATH');
+        } else {
+          s._markCheck('ffmpeg', 'fail', 'Not found (required for video processing)');
+        }
+        s._addTimer(function () { s._checkGpu(seq); }, 80);
+      });
     },
 
-    _checkGpu: function () {
+    _checkGpu: function (seq) {
       var s = this;
-      var py = this._resolvePythonCandidate();
-      var cmd = py ? py.cmd : 'python';
-      var baseArgs = py ? py.args.slice() : [];
-
-      try {
-        var checkArgs = baseArgs.concat(['-c', 'import torch; print(torch.cuda.is_available())']);
-        var result = window.FileSystem.childProcess.execFileSync(cmd, checkArgs, { encoding: 'utf8', timeout: 10000, windowsHide: true });
-        var avail = (result || '').trim();
-        if (avail === 'True') {
-          s._markCheck('gpu', 'pass', 'CUDA available');
-        } else {
-          s._markCheck('gpu', 'pass', 'CPU only');
-        }
-      } catch (e) {
+      if (seq !== undefined && seq !== this._checkSeq) return;
+      var py = this._resolvedPython;
+      if (!py) {
         s._markCheck('gpu', 'pass', 'No PyTorch');
+        return;
       }
+      var checkArgs = py.args.concat(['-c', 'import torch; print(torch.cuda.is_available())']);
+      this._execAsync(py.cmd, checkArgs, 10000, function (err, stdout) {
+        if (seq !== undefined && seq !== s._checkSeq) return;
+        if (!err && String(stdout || '').trim() === 'True') {
+          s._markCheck('gpu', 'pass', 'CUDA available');
+        } else if (!err) {
+          s._markCheck('gpu', 'pass', 'CPU only');
+        } else {
+          s._markCheck('gpu', 'pass', 'No PyTorch');
+        }
+      });
     },
 
     _markCheck: function (key, status, msg) {
@@ -249,10 +323,10 @@
       var ffmpegOk = this._checkState.ffmpeg;
       var installBtn = document.getElementById('setupInstallBtn');
       var continueBtn = document.getElementById('setupContinueBtn');
-      
+
       // Install button: enabled if amverge OR ffmpeg is missing
       if (installBtn) installBtn.disabled = !!(amvergeOk && ffmpegOk);
-      
+
       // Continue button: requires python, amverge, AND ffmpeg
       if (continueBtn) continueBtn.disabled = !(pythonOk && amvergeOk && ffmpegOk);
     },
@@ -262,9 +336,16 @@
       this._showStep('install');
       var fill = document.getElementById('setupProgressFill');
       var status = document.getElementById('setupStatusText');
+      var actions = document.getElementById('setupInstallActions');
+      if (actions) actions.style.display = 'none';
+
+      var showFailure = function (msg) {
+        status.textContent = msg;
+        if (actions) actions.style.display = 'flex';
+      };
 
       if (!window.FileSystem || !window.FileSystem.childProcess) {
-        status.textContent = 'Error: No Node.js access';
+        showFailure('Error: No Node.js access');
         return;
       }
 
@@ -314,8 +395,9 @@
           onDone: function (ok, detail) {
             stopFakeProgress();
             if (!ok) {
-              status.textContent = 'Install failed: ' + detail;
+              showFailure('Install failed: ' + (detail || 'Unknown error'));
               dbg('error', 'Setup', detail);
+              if (cb) cb(false);
               return;
             }
             currentStep++;

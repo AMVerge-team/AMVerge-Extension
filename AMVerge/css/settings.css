@@ -207,12 +207,14 @@
   top: calc(100% + 4px);
   left: 0;
   right: 0;
+  max-width: calc(100vw - 32px);
   z-index: 50;
   padding: 4px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: rgba(20, 20, 20, 1);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
   animation: csIn 0.12s ease;
 }
 
@@ -224,6 +226,7 @@
 .cs-option {
   display: flex;
   align-items: center;
+  min-width: 0;
   padding: 7px 9px;
   border-radius: 3px;
   color: var(--text-dim);
@@ -231,6 +234,14 @@
   font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+}
+
+.cs-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cs-option > * + * {
@@ -296,7 +307,7 @@
   top: 2px;
   width: 4px;
   height: 8px;
-  border: solid #000000;
+  border: solid var(--accent-contrast, #000000);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -459,6 +470,41 @@
   }
 }
 
+@media (max-width: 320px) {
+  .settings-row.settings-row-inline {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .settings-row.settings-row-inline .settings-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: 0;
+  }
+
+  .settings-row.settings-row-inline.settings-row-slider {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px 0;
+  }
+
+  .settings-row.settings-row-inline.settings-row-slider .settings-label {
+    white-space: normal;
+    margin-right: 0;
+    margin-bottom: 6px;
+  }
+
+  .settings-row.settings-row-inline.settings-row-slider .settings-control {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .settings-row.settings-row-inline.settings-row-slider .settings-range {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
 /* a status value with a button beside it, flush right like the plain values above (after the media query so it wins there too) */
 .settings-control.settings-control-end {
   width: auto;
@@ -472,7 +518,7 @@
   margin-bottom: 12px;
   padding: 3px;
   border-radius: 6px;
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
+  background: var(--surface, rgba(255, 255, 255, 0.04));
   border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
 }
 
@@ -480,7 +526,7 @@
   flex: 1 1 auto;
   background: transparent;
   border: none;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-dim, #9ca3af);
   font-size: 11px;
   font-weight: 600;
   padding: 6px 10px;
@@ -490,12 +536,12 @@
 }
 
 .settings-subtab-btn:hover {
-  color: var(--text-primary, #f3f4f6);
+  color: var(--text, #f3f4f6);
 }
 
 .settings-subtab-btn.active {
   background: var(--accent, #22c55e);
-  color: #0b0f0d;
+  color: var(--accent-contrast, #0b0f0d);
 }
 
 .settings-tab-pane {

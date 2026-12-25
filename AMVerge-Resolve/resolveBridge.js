@@ -107,11 +107,35 @@
     return null;
   }
 
+  function decodeAmvergeUri(raw) {
+    var str = String(raw || '');
+    if (str.indexOf('amverge_uri:') === 0) {
+      try {
+        return decodeURIComponent(str.slice('amverge_uri:'.length));
+      } catch (e) {
+        return str.slice('amverge_uri:'.length);
+      }
+    }
+    return str;
+  }
+
+  function isSafeExternalUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    var trimmed = rawUrl.trim();
+    if (!trimmed) return false;
+    try {
+      var parsed = typeof URL === 'function' ? new URL(trimmed) : require('url').parse(trimmed);
+      return Boolean(parsed && (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.host);
+    } catch (e) {
+      return false;
+    }
+  }
+
   function importClipToResolve(args) {
-    var filePath = args[0] || '';
-    var layerName = args[1] || '';
-    var sourceIn = typeof args[5] === 'number' ? args[5] : null;
-    var sourceDuration = typeof args[6] === 'number' ? args[6] : null;
+    var filePath = decodeAmvergeUri(args[0] || '');
+    var layerName = decodeAmvergeUri(args[1] || '');
+    var sourceIn = typeof args[5] === 'number' && isFinite(args[5]) ? args[5] : null;
+    var sourceDuration = typeof args[6] === 'number' && isFinite(args[6]) ? args[6] : null;
 
     if (!filePath || !fs.existsSync(filePath)) {
       return JSON.stringify({ ok: false, message: 'File not found: ' + filePath, filePath: filePath, name: layerName });
@@ -202,6 +226,7 @@
       frameRate: Number(fps.toFixed(3)),
       duration: Number(duration.toFixed(2)),
       compName: timeline.GetName ? timeline.GetName() : '',
+      layerIndex: 1,
       layerName: name,
       layerDuration: Number(duration.toFixed(2)),
     });
@@ -260,6 +285,16 @@
       } else if (trimmed.indexOf('importClipToAE(') === 0) {
         var inner = trimmed.slice('importClipToAE('.length, -1);
         result = importClipToResolve(parseCallArgs(inner));
+      } else if (trimmed.indexOf('importToolOutputToAE(') === 0) {
+        var toolInner = trimmed.slice('importToolOutputToAE('.length, -1);
+        var toolArgs = parseCallArgs(toolInner);
+        var toolPath = decodeAmvergeUri(toolArgs[0] || '');
+        result = importClipToResolve([toolPath, path.basename(toolPath || '')]);
+      } else if (trimmed.indexOf('importClipToPremiere(') === 0) {
+        var prInner = trimmed.slice('importClipToPremiere('.length, -1);
+        var prArgs = parseCallArgs(prInner);
+        var prPath = decodeAmvergeUri(prArgs[0] || '');
+        result = importClipToResolve([prPath, path.basename(prPath || '')]);
       }
     } catch (err) {
       result = JSON.stringify({ ok: false, message: 'Resolve bridge error: ' + String(err) });
@@ -274,8 +309,9 @@
   window.cep = window.cep || {};
   window.cep.util = window.cep.util || {
     openURLInDefaultBrowser: function (url) {
+      if (!isSafeExternalUrl(url)) return 1;
       if (electron && electron.shell && electron.shell.openExternal) {
-        electron.shell.openExternal(url);
+        electron.shell.openExternal(url.trim());
         return 0;
       }
       return 1;
@@ -293,8 +329,9 @@
     getWindowHeight: function () { return window.innerHeight; },
     resizeContent: function () {},
     openURLInDefaultBrowser: function (url) {
+      if (!isSafeExternalUrl(url)) return;
       if (electron && electron.shell && electron.shell.openExternal) {
-        electron.shell.openExternal(url);
+        electron.shell.openExternal(url.trim());
       }
     },
   };
