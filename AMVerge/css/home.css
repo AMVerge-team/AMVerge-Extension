@@ -15,8 +15,9 @@
 .source-pill-group {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
+  max-width: 100%;
   padding: 2px;
   border-radius: 999px;
   background: rgba(14, 14, 14, 1);
@@ -47,6 +48,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   height: 22px;
   padding: 0 10px;
   font-family: var(--font-ui);
@@ -54,6 +56,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  overflow: hidden;
   color: rgba(255, 255, 255, 0.5);
   background: transparent;
   border: 0;
@@ -61,6 +64,25 @@
   cursor: pointer;
   outline: none;
   transition: color 0.18s ease;
+}
+
+.source-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 320px) {
+  .source-pill-bar {
+    padding: 8px 8px 4px;
+  }
+  .source-pill {
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .source-pill > .icon + span {
+    margin-left: 4px;
+  }
 }
 
 .source-pill > .icon + span {
@@ -198,9 +220,11 @@
   min-width: 0;
   max-width: 100%;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* no layer selected yet: greyed, no glow */
@@ -536,6 +560,22 @@
   letter-spacing: 0;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 360px) {
+  .pane-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px var(--space-sm);
+    gap: 6px 8px;
+  }
+
+  .pane-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 /* ====================

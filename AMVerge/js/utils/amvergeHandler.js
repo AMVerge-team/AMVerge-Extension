@@ -1,5 +1,6 @@
 (function () {
   var MAX_STAGE_BYTES = 4 * 1024 * 1024 * 1024;
+  var MAX_STDERR_LOG_BYTES = 65536;
   var STAGE_PCT = 3;
   var DETECT_BASE = 3;
 
@@ -337,6 +338,9 @@
         var str = data.toString();
         stderrBuf += str;
         stderrLog += str;
+        if (stderrLog.length > MAX_STDERR_LOG_BYTES) {
+          stderrLog = stderrLog.slice(-MAX_STDERR_LOG_BYTES);
+        }
         var lines = stderrBuf.split('\n');
         stderrBuf = lines.pop();
         for (var i = 0; i < lines.length; i++) {

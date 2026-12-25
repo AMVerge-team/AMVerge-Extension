@@ -70,9 +70,13 @@
         (function (option, idx) {
           var row = document.createElement('div');
           row.className = 'cs-option' + (idx === select.selectedIndex ? ' selected' : '');
+          row.title = option.textContent || '';
           row.innerHTML = '<span class="cs-check">' +
             (idx === select.selectedIndex ? '✓' : '') + '</span>';
-          row.appendChild(document.createTextNode(option.textContent));
+          var label = document.createElement('span');
+          label.className = 'cs-option-label';
+          label.textContent = option.textContent || '';
+          row.appendChild(label);
           row.addEventListener('click', function (e) {
             e.stopPropagation();
             s.choose(select, idx);

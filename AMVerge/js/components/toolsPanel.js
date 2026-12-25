@@ -286,6 +286,12 @@
       this._captureFailed(message);
     },
 
+    _escapeExtendScriptString: function (val) {
+      return JSON.stringify(String(val == null ? '' : val))
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    },
+
     _captureFromAe: function () {
       var s = this;
       var fsys = window.FileSystem;
@@ -303,9 +309,9 @@
       this._setRunningUI(true);
       this._setProgress(1, 'Reading layer from After Effects...');
 
-      var name = String(this._selectedLayer.name || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      var quotedName = this._escapeExtendScriptString(this._selectedLayer.name || '');
       var idx = parseInt(this._selectedLayer.index, 10) || 0;
-      this._evalScript('beginLayerCapture(' + idx + ', "' + name + '")', function (res) {
+      this._evalScript('beginLayerCapture(' + idx + ', ' + quotedName + ')', function (res) {
         var info = s._parseJson(res);
         if (!info || !info.ok) {
           s._abortCapture(false, (info && info.message) || 'Could not read the layer from After Effects');
@@ -331,8 +337,9 @@
         }
         s._setProgress(1 + 39 * i / total, 'Capturing frame ' + (i + 1) + ' of ' + total + '...');
         var file = fsys.path.join(dir, 'frames', 'f_' + ('00000' + i).slice(-5) + '.png').replace(/\\/g, '/');
-        var time = info.start + i * info.step;
-        s._evalScript('captureCompFrame(' + time.toFixed(6) + ', "' + file.replace(/"/g, '\\"') + '")', function (res) {
+        var rawTime = Number(info.start) + i * Number(info.step);
+        var safeTime = isFinite(rawTime) ? rawTime.toFixed(6) : '0.000000';
+        s._evalScript('captureCompFrame(' + safeTime + ', ' + s._escapeExtendScriptString(file) + ')', function (res) {
           var done = s._parseJson(res);
           if (done && done.ok === false) {
             s._abortCapture(false, done.message || 'Frame capture failed');

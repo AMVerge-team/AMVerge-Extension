@@ -7,6 +7,12 @@
 (function () {
   'use strict';
 
+  var DEFAULT_TITLE = 'AI Scene Detection';
+  var DEFAULT_LEDE_HTML = "You don't have <strong>TransNetV2</strong> installed. Would you like to install it now?";
+  var DEFAULT_NOTE = 'Finds scene cuts with AI. More accurate than keyframe detection, and fast on an NVIDIA GPU.';
+  var DEFAULT_DOWNLOAD = '~2.7 GB (includes PyTorch)';
+  var DEFAULT_ACTION = 'Install';
+
   var AiInstallModal = {
     _app: null,
     _proc: null,
@@ -23,10 +29,47 @@
              text.indexOf('amverge[ml]') !== -1;
     },
 
+    _resetProgressUI: function () {
+      var errors = document.getElementById('aiInstallErrors');
+      if (errors) {
+        errors.style.display = 'none';
+        errors.textContent = '';
+      }
+      var btn = document.getElementById('aiInstallCloseBtn');
+      if (btn) btn.textContent = 'Cancel';
+    },
+
+    _applyConfirmCopy: function (opts) {
+      var title = document.getElementById('aiInstallTitle');
+      if (title) title.textContent = opts.title || DEFAULT_TITLE;
+      var lede = document.getElementById('aiInstallLede');
+      if (lede) {
+        if (opts.ledeHtml) lede.innerHTML = opts.ledeHtml;
+        else lede.textContent = opts.lede || ('Install ' + (opts.title || DEFAULT_TITLE) + '?');
+      }
+      var note = document.getElementById('aiInstallNote') || document.querySelector('#aiInstallConfirm .aid-note');
+      if (note) note.textContent = opts.note !== undefined ? opts.note : DEFAULT_NOTE;
+      var dlRow = document.getElementById('aiInstallDownloadRow');
+      var dlEl = document.getElementById('aiInstallDownload');
+      var dlVal = opts.downloadSize !== undefined ? opts.downloadSize : DEFAULT_DOWNLOAD;
+      if (dlRow) dlRow.style.display = (dlVal === null || dlVal === '') ? 'none' : '';
+      if (dlEl && dlVal) dlEl.textContent = dlVal;
+      var actionBtn = document.getElementById('aiInstallActionBtn');
+      if (actionBtn) actionBtn.textContent = opts.actionLabel || DEFAULT_ACTION;
+    },
+
     open: function () {
       var overlay = document.getElementById('aiInstallModal');
       if (!overlay) return;
       this._job = null;
+      this._resetProgressUI();
+      this._applyConfirmCopy({
+        title: DEFAULT_TITLE,
+        ledeHtml: DEFAULT_LEDE_HTML,
+        note: DEFAULT_NOTE,
+        downloadSize: DEFAULT_DOWNLOAD,
+        actionLabel: DEFAULT_ACTION
+      });
       overlay.style.display = '';
       this._setStage('confirm');
       this._describeTarget();
@@ -38,15 +81,16 @@
       if (!overlay) return;
 
       this._job = config;
+      this._resetProgressUI();
+      this._applyConfirmCopy({
+        title: config.title,
+        lede: config.lede || ('Install ' + config.title + '?'),
+        note: config.note || '',
+        downloadSize: config.downloadSize !== undefined ? config.downloadSize : DEFAULT_DOWNLOAD,
+        actionLabel: config.actionLabel || DEFAULT_ACTION
+      });
       overlay.style.display = '';
       this._setStage('confirm');
-
-      var title = document.getElementById('aiInstallTitle');
-      if (title) title.textContent = config.title;
-      var lede = document.getElementById('aiInstallLede');
-      if (lede) lede.textContent = config.lede || ('Install ' + config.title + '?');
-      var note = document.querySelector('#aiInstallConfirm .aid-note');
-      if (note) note.textContent = config.note;
       this._describeTarget();
     },
 
@@ -84,8 +128,9 @@
         return;
       }
 
+      this._resetProgressUI();
       this._setStage('installing');
-      this._setMessage('Starting install...');
+      this._setMessage('Starting...');
       this._setIndeterminate(true);
 
       // everything goes through the shared runtime, so an install here is the
@@ -101,12 +146,13 @@
           s._setIndeterminate(false);
           if (!ok) {
             s._fail(detail || 'The install did not complete.');
+            if (onFinished) onFinished(false);
             return;
           }
-          s._setMessage('Installed.');
+          s._setMessage('Done.');
           s._setDone();
           if (window.showToast) window.showToast('AI environment ready', 'success');
-          if (onFinished) onFinished();
+          if (onFinished) onFinished(true);
         }
       });
     },

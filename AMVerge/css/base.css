@@ -8,6 +8,7 @@
 :root {
   --accent: #22c55e;
   --accent-rgb: 34, 197, 94;
+  --accent-contrast: #0b0f0d;
   --bg: #000000;
   --bg-accent: #001a00;
   --bg-gradient: linear-gradient(160deg, #000000 50%, var(--bg-accent) 100%);
@@ -51,6 +52,47 @@
   --text-base: 13px;
   --text-lg: 15px;
   --text-xl: 18px;
+}
+
+html[data-theme="light"] {
+  --bg: #f0f0f0;
+  --bg-accent: #e4eae6;
+  --bg-gradient: linear-gradient(160deg, #f3f4f6 50%, var(--bg-accent) 100%);
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-elevated: rgba(248, 249, 250, 0.96);
+  --surface-hover: rgba(0, 0, 0, 0.06);
+  --inset: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.14);
+  --border-strong: rgba(0, 0, 0, 0.24);
+  --border-hover: rgba(0, 0, 0, 0.38);
+  --text: #111827;
+  --text-2: #374151;
+  --text-dim: rgba(17, 24, 39, 0.78);
+  --text-faint: rgba(17, 24, 39, 0.56);
+}
+
+html[data-theme="light"] body {
+  background-color: var(--bg);
+}
+
+html[data-theme="light"] .sidebar,
+html[data-theme="light"] .content-area {
+  background: var(--surface);
+}
+
+html[data-theme="light"] .button {
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+
+html[data-theme="light"] .settings-group,
+html[data-theme="light"] .history-item,
+html[data-theme="light"] .modal-content,
+html[data-theme="light"] .pxm-modal,
+html[data-theme="light"] .cs-menu,
+html[data-theme="light"] .cut-card,
+html[data-theme="light"] .toast {
+  background: var(--surface-elevated);
 }
 
 * {
