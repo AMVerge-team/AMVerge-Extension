@@ -13,6 +13,29 @@
 
   var CHANGELOG = [
     {
+      version: '1.3.0',
+      date: '2026-12-29',
+      title: 'Premiere Pro, DaVinci Resolve, AI Tools & faster previews',
+      added: [
+        'Premiere Pro support: run scene detection and drop clips straight onto your sequence inside Premiere Pro (CC 2018+) alongside After Effects.',
+        'DaVinci Resolve Studio plugin: dedicated AMVerge Workflow Integration plugin for DaVinci Resolve Studio.',
+        'AI Tools tab (Depth Map & Upscaling): generate depth maps or upscale your selected layers right inside the panel. Pre-comps, nested comps, and proxies are rendered automatically and re-imported in sync with your timeline.',
+        'Tabbed Settings: Settings are now split cleanly into General, Appearance, AI Tools, and System tabs.'
+      ],
+      improved: [
+        'Much faster scrolling & hover previews: large episodes stay smooth, hover previews pop cleanly above tiles without clipping or flickering, and the panel warms up the backend at launch so detection starts sooner.',
+        'Smarter layer detection: reads source footage inside pre-comps, nested comps, and proxies, displays your selected After Effects layer number right in AI Tools, and shortens long clip names cleanly on the Detect button.',
+        'Safer episode storage: replaced silent auto-deletion of old episode caches with a clear storage warning popup when your limit is reached, and shortened long episode folder names to prevent Windows path-length errors.',
+        'Refreshed icons and spacing across the panel.'
+      ],
+      fixed: [
+        'After Effects 2020 compatibility and History tab startup crash.',
+        'Fixed "File not found" errors and garbled international characters in Windows file/folder pickers and timeline imports.',
+        'Fixed FFmpeg detection and auto-install so it uses your desktop app storage paths automatically.',
+        'Fixed preview loading stalls by checking cached clips in the background while prioritizing the clip you hover over, kept progress bars moving smoothly from 0% to 100%, and kept desktop app sync fast.'
+      ]
+    },
+    {
       version: '1.2.1',
       date: '2026-11-19',
       title: 'Your library, wherever you keep it',
