@@ -22,17 +22,77 @@
     },
 
     /** Check whether the optional Python pack for `depth` or `upscale` is installed in the active runtime. */
+    _packCache: {},
+    _packCacheMs: 60000,
+
+    invalidatePackCache: function () {
+      this._packCache = {};
+    },
+
     checkPackInstalled: function (kind) {
+      var cached = this._packCache[kind];
+      var now = Date.now();
+      if (cached && now - cached.at < this._packCacheMs) return cached.value;
+      var value = this._checkPackOnDisk(kind);
+      this._packCache[kind] = { at: now, value: value };
+      return value;
+    },
+
+    _checkPackOnDisk: function (kind) {
       var rt = window.AmvergeRuntime;
-      if (!rt || typeof rt._ask !== 'function') return false;
+      var fs = window.FileSystem;
+      if (!rt || !fs || !fs.path) return false;
       var py = rt.pythonIn(rt.runtimeDir());
-      if (!py || !window.FileSystem || !window.FileSystem.fileExists(py)) return false;
+      if (!py || !fs.fileExists(py)) return false;
 
       var modules = kind === 'upscale'
         ? ['torch', 'cv2', 'spandrel']
         : ['torch', 'torchvision', 'cv2'];
-      var expr = 'import importlib.util as u; print(all(u.find_spec(m) is not None for m in ' + JSON.stringify(modules) + '))';
-      return rt._ask(py, expr) === 'True';
+      return this._modulesPresent(py, modules);
+    },
+
+    _modulesPresent: function (python, modules) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.fs || !fs.path) return false;
+      var roots = this._sitePackagesRoots(python);
+      if (!roots.length) return false;
+      for (var i = 0; i < modules.length; i++) {
+        var found = false;
+        for (var j = 0; j < roots.length && !found; j++) {
+          var base = fs.path.join(roots[j], modules[i]);
+          if (this._isDir(base) || fs.fileExists(base + '.py')) found = true;
+        }
+        if (!found) return false;
+      }
+      return true;
+    },
+
+    _isDir: function (p) {
+      try {
+        var st = window.FileSystem.fs.statSync(p);
+        return !!(st && st.isDirectory());
+      } catch (e) {
+        return false;
+      }
+    },
+
+    _sitePackagesRoots: function (python) {
+      var fs = window.FileSystem;
+      var bin = fs.path.dirname(python);
+      var env = fs.path.dirname(bin);
+      var roots = [];
+      var winRoot = fs.path.join(env, 'Lib', 'site-packages');
+      if (this._isDir(winRoot)) roots.push(winRoot);
+      var lib = fs.path.join(env, 'lib');
+      try {
+        var names = fs.fs.readdirSync(lib);
+        for (var i = 0; i < names.length; i++) {
+          if (names[i].indexOf('python') !== 0) continue;
+          var cand = fs.path.join(lib, names[i], 'site-packages');
+          if (this._isDir(cand)) roots.push(cand);
+        }
+      } catch (e) {}
+      return roots;
     },
 
     /** Build a collision-free output path that stays under Windows MAX_PATH (260 chars). */

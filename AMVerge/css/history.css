@@ -34,9 +34,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  background: rgba(18, 18, 18, 0.7);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: rgba(18, 18, 18, 0.97);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   transition: all var(--transition);
@@ -46,6 +44,25 @@
   background: var(--surface-hover);
   border-color: var(--border-strong);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.history-item-source {
+  flex-shrink: 0;
+  width: 78px;
+  margin-right: 10px;
+}
+
+.history-item-source .badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .history-item-source {
+    width: auto;
+    margin-right: 6px;
+  }
 }
 
 .history-item-main { flex: 1; min-width: 0; margin-right: 10px; }
@@ -99,9 +116,7 @@
   justify-content: center;
   text-align: center;
   padding: 60px 24px;
-  background: rgba(14, 14, 14, 0.5);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: rgba(14, 14, 14, 0.9);
   border: 1px dashed rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-lg);
   margin-top: var(--space-sm);

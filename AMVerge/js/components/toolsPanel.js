@@ -122,8 +122,9 @@
       this._updatePackBanner();
     },
 
-    refreshPackStatus: function () {
+    refreshPackStatus: function (force) {
       if (!window.AiToolsHandler) return;
+      if (force && window.AiToolsHandler.invalidatePackCache) window.AiToolsHandler.invalidatePackCache();
       this._packStatus.depth = window.AiToolsHandler.checkPackInstalled('depth');
       this._packStatus.upscale = window.AiToolsHandler.checkPackInstalled('upscale');
       this._updatePackBanner();
@@ -171,7 +172,7 @@
         note: 'Shared with AMVerge Desktop. Model weights download automatically on first run.',
         job: { extras: [kind], gpu: true },
         onFinished: function (ok) {
-          s.refreshPackStatus();
+          s.refreshPackStatus(true);
           if (ok && typeof onDone === 'function') onDone();
         }
       });
@@ -186,8 +187,15 @@
       this._selectedLayer = layerMeta || null;
       var el = document.getElementById('toolsInputPath');
       if (el) {
-        el.value = this._selectedLayer ? this._selectedLayer.name : this._inputPath;
-        el.title = this._inputPath;
+        if (this._selectedLayer) {
+          el.value = this._isPremiere()
+            ? (this._selectedLayer.name || 'Clip')
+            : ('Layer #' + this._selectedLayer.index + (this._selectedLayer.name ? ' (' + this._selectedLayer.name + ')' : ''));
+          el.title = (this._selectedLayer.name || '') + (this._inputPath ? ' - ' + this._inputPath : '');
+        } else {
+          el.value = this._inputPath;
+          el.title = this._inputPath;
+        }
       }
     },
 
@@ -224,7 +232,7 @@
         return;
       }
       var s = this;
-      this.refreshPackStatus();
+      this.refreshPackStatus(true);
       if (!this._packStatus[this._mode]) {
         this.installPack(this._mode, function () { s._prepareAndRun(); });
         return;
@@ -551,7 +559,7 @@
     importResult: function () {
       if (!this._lastOutput) return;
       var s = this;
-      var escaped = this._lastOutput.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      var escaped = 'amverge_uri:' + encodeURIComponent(this._lastOutput);
       var targetIdx = (this._selectedLayer && this._selectedLayer.index) ? parseInt(this._selectedLayer.index, 10) : 0;
       var fn = this._isPremiere()
         ? 'importClipToPremiere("' + escaped + '")'

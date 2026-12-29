@@ -277,10 +277,56 @@
 
       var currentStep = 0;
       var totalSteps = installSteps.length;
+      var progressTimer = null;
+      var lastPct = 0;
+      var advanceTo = function (pct) {
+        if (pct <= lastPct) return;
+        lastPct = pct;
+        fill.style.width = pct + '%';
+      };
+      var stopFakeProgress = function () {
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+      };
+      var startFakeProgress = function (ceilingPct) {
+        stopFakeProgress();
+        progressTimer = setInterval(function () {
+          advanceTo(Math.min(ceilingPct, lastPct + 1));
+          if (lastPct >= ceilingPct) stopFakeProgress();
+        }, 600);
+      };
+
+      var runStep = function (step, baseProgress, stepCeiling, label, installer) {
+        advanceTo(baseProgress + 2);
+        status.textContent = label;
+        startFakeProgress(stepCeiling);
+
+        installer({
+          onStage: function (message) {
+            status.textContent = message;
+            advanceTo(Math.min(stepCeiling, baseProgress + 6));
+          },
+          onLine: function (message) {
+            dbg('debug', 'Setup', message);
+          },
+          onDone: function (ok, detail) {
+            stopFakeProgress();
+            if (!ok) {
+              status.textContent = 'Install failed: ' + detail;
+              dbg('error', 'Setup', detail);
+              return;
+            }
+            currentStep++;
+            runNextStep();
+          }
+        });
+      };
 
       var runNextStep = function () {
         if (currentStep >= totalSteps) {
-          // All done
+          stopFakeProgress();
           s._resolvedPython = null;
           fill.style.width = '100%';
           status.textContent = 'Installation complete';
@@ -294,50 +340,15 @@
         var step = installSteps[currentStep];
         var baseProgress = (currentStep / totalSteps) * 100;
         var stepProgress = 100 / totalSteps;
+        var stepCeiling = baseProgress + stepProgress - 6;
 
         if (step === 'amverge') {
-          fill.style.width = baseProgress + '%';
-          status.textContent = 'Installing amverge package...';
-
-          window.AmvergeRuntime.install({ extras: ['edge'], gpu: false }, {
-            onStage: function (message) {
-              status.textContent = message;
-            },
-            onLine: function (message) {
-              dbg('debug', 'Setup', message);
-            },
-            onDone: function (ok, detail) {
-              if (!ok) {
-                status.textContent = 'Install failed: ' + detail;
-                dbg('error', 'Setup', detail);
-                return;
-              }
-              currentStep++;
-              fill.style.width = (baseProgress + stepProgress) + '%';
-              runNextStep();
-            }
+          runStep(step, baseProgress, stepCeiling, 'Installing amverge package...', function (cbs) {
+            window.AmvergeRuntime.install({ extras: ['edge'], gpu: false }, cbs);
           });
         } else if (step === 'ffmpeg') {
-          fill.style.width = baseProgress + '%';
-          status.textContent = 'Installing FFmpeg...';
-
-          window.AmvergeRuntime.installFfmpeg({
-            onStage: function (message) {
-              status.textContent = message;
-            },
-            onLine: function (message) {
-              dbg('debug', 'Setup', message);
-            },
-            onDone: function (ok, detail) {
-              if (!ok) {
-                status.textContent = 'FFmpeg install failed: ' + detail;
-                dbg('error', 'Setup', detail);
-                return;
-              }
-              currentStep++;
-              fill.style.width = (baseProgress + stepProgress) + '%';
-              runNextStep();
-            }
+          runStep(step, baseProgress, stepCeiling, 'Installing FFmpeg...', function (cbs) {
+            window.AmvergeRuntime.installFfmpeg(cbs);
           });
         } else {
           currentStep++;

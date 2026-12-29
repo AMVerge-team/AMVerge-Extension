@@ -59,15 +59,37 @@ function pproFindItemByPath(parentItem, targetFsName) {
   return null;
 }
 
+function amvergeDecodeArg(val) {
+  if (typeof val !== "string") return val;
+  if (val.indexOf("amverge_uri:") === 0) {
+    try {
+      return decodeURIComponent(val.slice(12));
+    } catch (e) {
+      return val.slice(12);
+    }
+  }
+  return val;
+}
+
+function amvergeResolveFile(rawPath) {
+  var decoded = amvergeDecodeArg(rawPath);
+  var f = new File(File.encode(decoded));
+  if (!f.exists) {
+    f = new File(decoded);
+  }
+  return { file: f, path: decoded };
+}
+
 function importClipToPremiere(filePath, layerName, sourceIn, sourceDuration, timelineStart) {
   try {
     if (!app.project || !app.project.rootItem) {
       return amvergeJson(false, "No project open");
     }
 
-    var targetFile = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var targetFile = resolved.file;
     if (!targetFile.exists) {
-      return amvergeJson(false, "File not found: " + filePath);
+      return amvergeJson(false, "File not found: " + resolved.path);
     }
 
     var targetBin = pproFindOrCreateBin(app.project.rootItem, "AMVerge Clips") || app.project.rootItem;
@@ -260,9 +282,11 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
       return amvergeJson(false, "No project open");
     }
 
-    var targetFile = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var targetFile = resolved.file;
+    layerName = amvergeDecodeArg(layerName);
     if (!targetFile.exists) {
-      return amvergeJson(false, "File not found: " + filePath);
+      return amvergeJson(false, "File not found: " + resolved.path);
     }
 
     var comp = app.project.activeItem;
@@ -696,9 +720,10 @@ function importToolOutputToAE(filePath, targetLayerIndex, hideOriginal) {
     return importClipToPremiere(filePath);
   }
   try {
-    var f = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var f = resolved.file;
     if (!f.exists) {
-      return '{"ok":false,"message":"Output file not found: ' + jsonEscape(filePath) + '"}';
+      return '{"ok":false,"message":"Output file not found: ' + jsonEscape(resolved.path) + '"}';
     }
     app.beginUndoGroup("Import AMVerge AI Tool Output");
     var opts = new ImportOptions(f);

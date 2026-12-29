@@ -16,7 +16,7 @@
       gridPreviewSpeed: 1.0,
       showClipTimestamps: true,
       syncThemeWithApp: false,
-      historyLimit: 10,
+      maxCacheGB: 20,
       theme: 'dark'
     },
 
@@ -133,6 +133,12 @@
       window.ClipsPanel.onSelectionChange(function (count) {
         window.PreviewPanel.updateImportBtn(count);
       });
+
+      if (window.AmvergeHandler && window.AmvergeHandler.warmup) {
+        setTimeout(function () {
+          window.AmvergeHandler.warmup({ cli: s._resolveCliCandidates() });
+        }, 1500);
+      }
     },
 
     bindEvents: function () {
@@ -426,7 +432,42 @@
       this.runDetection(videoPath);
     },
 
-    runDetection: function (videoPath) {
+    closeCacheFullModal: function () {
+      this._pendingDetectionVideo = null;
+      var modal = document.getElementById('cacheFullModal');
+      if (modal) modal.style.display = 'none';
+    },
+
+    openHistoryFromCacheModal: function () {
+      this.closeCacheFullModal();
+      this.showPage('history');
+    },
+
+    continuePendingDetection: function () {
+      var videoPath = this._pendingDetectionVideo;
+      this.closeCacheFullModal();
+      if (videoPath) this.runDetection(videoPath, true);
+    },
+
+    runDetection: function (videoPath, forceProceed) {
+      if (!forceProceed && window.HistoryPanel && window.HistoryPanel.isCacheFull) {
+        var check = window.HistoryPanel.isCacheFull(this.settings.maxCacheGB);
+        if (check.full) {
+          this._pendingDetectionVideo = videoPath;
+          var usedStr = window.FileSystem && window.FileSystem.formatBytes
+            ? window.FileSystem.formatBytes(check.usedBytes)
+            : Math.round(check.usedBytes / (1024 * 1024 * 1024)) + ' GB';
+          var desc = document.getElementById('cacheFullDesc');
+          if (desc) {
+            desc.textContent = 'Episode cache is using ' + usedStr + ' (limit: ' + this.settings.maxCacheGB + ' GB). ' +
+              'Clear old episodes in History, raise the limit in Settings, or continue anyway.';
+          }
+          var modal = document.getElementById('cacheFullModal');
+          if (modal) modal.style.display = '';
+          return;
+        }
+      }
+
       var s = this;
       this._currentVideo = videoPath;
       this._currentScenes = [];
@@ -751,10 +792,16 @@
       var total = selected.length;
       var timelineStart = 0;
 
+      var lastError = '';
+
       function importNext(i) {
         if (i >= selected.length) {
-          window.showToast('Imported ' + total + ' scene' + (total !== 1 ? 's' : '') + ' to ' + s.getHostShortName(), 'success');
-          s.switchTab('home');
+          if (s._importedCount > 0) {
+            window.showToast('Imported ' + s._importedCount + ' scene' + (s._importedCount !== 1 ? 's' : '') + ' to ' + s.getHostShortName(), 'success');
+            s.switchTab('home');
+          } else {
+            window.showToast(lastError || ('Failed to import scenes to ' + s.getHostShortName()), 'error');
+          }
           return;
         }
 
@@ -769,8 +816,8 @@
 
         var layerName = s.settings.layerPrefix + (scene.scene_index !== undefined ? scene.scene_index + 1 : i + 1);
 
-        var escapedPath = clipPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        var escapedName = layerName.replace(/"/g, '\\"');
+        var escapedPath = 'amverge_uri:' + encodeURIComponent(clipPath);
+        var escapedName = 'amverge_uri:' + encodeURIComponent(layerName);
         var autoScale = s.settings.autoScale !== false;
         var offset = i > 0;
         var prevDuration = i > 0 ? (selected[i - 1].end_sec || selected[i - 1].end || 0) - (selected[i - 1].start_sec || selected[i - 1].start || 0) : 0;
@@ -792,6 +839,7 @@
             if (res.ok) {
               s._importedCount++;
             } else {
+              lastError = res.message || 'Import failed';
               dbg('warn', 'App', 'Import failed: ' + (res.message || 'unknown'));
             }
             importNext(i + 1);
@@ -827,13 +875,11 @@
       this.settings.showClipTimestamps = showTimestampsBox ? showTimestampsBox.checked : true;
       var syncBox = document.getElementById('settingsSyncTheme');
       this.settings.syncThemeWithApp = syncBox ? syncBox.checked : false;
-      var limitBox = document.getElementById('settingsHistoryLimit');
+      var limitBox = document.getElementById('settingsMaxCacheGB');
       if (limitBox) {
-        var limit = parseInt(limitBox.value, 10);
-        this.settings.historyLimit = isNaN(limit) || limit < 0 ? 10 : limit;
-        limitBox.value = this.settings.historyLimit;
-        // a lower cap applies now, not only on the next import
-        if (window.HistoryPanel) window.HistoryPanel.enforceLimit();
+        var limit = parseFloat(limitBox.value);
+        this.settings.maxCacheGB = isNaN(limit) || limit < 0 ? 20 : limit;
+        limitBox.value = this.settings.maxCacheGB;
       }
 
       if (this.settings.syncThemeWithApp) {

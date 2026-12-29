@@ -298,6 +298,21 @@
       }
       try {
         this.ctx.drawImage(this.video, dx, dy, dw, dh);
+        if (!this._pixelChecked || this._pixelChecks < 30) {
+          this._pixelChecks = (this._pixelChecks || 0) + 1;
+          try {
+            var probe = this.ctx.getImageData(dx + Math.floor(dw / 2), dy + Math.floor(dh / 2), 1, 1).data;
+            var lit = probe[0] + probe[1] + probe[2] > 12;
+            if (lit) this._pixelChecked = true;
+            if (!lit || this._pixelChecks === 1) {
+              dbg(lit ? 'info' : 'warn', 'VideoPlayer',
+                  'frame check ' + this._pixelChecks + ': vw=' + vw + 'x' + vh +
+                  ' canvas=' + tw + 'x' + th +
+                  ' centerRGBA=' + probe[0] + ',' + probe[1] + ',' + probe[2] + ',' + probe[3] +
+                  ' readyState=' + this.video.readyState);
+            }
+          } catch (e2) {}
+        }
       } catch (e) {}
     },
 

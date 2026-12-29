@@ -49,8 +49,8 @@
       if (window.CustomSelect) window.CustomSelect.syncLabel(detection);
       document.getElementById('settingsLayerPrefix').value = settings.layerPrefix || 'AMVerge_';
       document.getElementById('settingsAutoScale').checked = settings.autoScale !== false;
-      var limitBox = document.getElementById('settingsHistoryLimit');
-      if (limitBox) limitBox.value = settings.historyLimit !== undefined ? settings.historyLimit : 10;
+      var limitBox = document.getElementById('settingsMaxCacheGB');
+      if (limitBox) limitBox.value = settings.maxCacheGB !== undefined ? settings.maxCacheGB : 20;
 
       var syncCheckbox = document.getElementById('settingsSyncTheme');
       if (syncCheckbox) syncCheckbox.checked = settings.syncThemeWithApp === true;

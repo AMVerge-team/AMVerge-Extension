@@ -12,6 +12,8 @@
   var MAX_URGENT = 2;
   var DIRECT_PROBE_CONCURRENCY = 6;
   var DIRECT_PREWARM_CONCURRENCY = 2;
+  var CLASSIFY_BATCH = 24;
+  var CLASSIFY_YIELD_MS = 16;
 
   var PROBE_TIMEOUT = 60000;
   var URGENT_TIMEOUT = 120000;
@@ -149,45 +151,75 @@
 
       if (!scenes || !scenes.length) return;
 
-      // `collect_scenes` names clips optimistically, so some files never exist
       var fs = window.FileSystem;
-      this._known = {};
       var toProbe = [];
       for (var i = 0; i < scenes.length; i++) {
         var p = scenes[i].clip_path || scenes[i].path || '';
-        // one probe per file: scenes that all fall back to the source video must not queue it hundreds of times
         if (!p || this._known[p]) continue;
-        if (fs && fs.fileExists && !fs.fileExists(p)) continue;
         this._clips.push(p);
         this._known[p] = true;
         this._byNormPath[this._norm(p)] = p;
-        // Skip probing clips whose preview proxy is already on disk, or Phase 2
-        // re-encoded clips which smart_cut already wrote as 8-bit H.264 yuv420p
-        var diskProxy = this._existingProxyFor(p);
-        if (diskProxy) {
-          this._cache[p] = diskProxy;
-          this._playable[p] = false;
-        } else if (scenes[i].clip_mode === 'reencode') {
-          this._cache[p] = p;
-          this._playable[p] = true;
-        } else {
-          toProbe.push(p);
-        }
+        toProbe.push(p);
       }
       if (!this._clips.length) return;
-      if (!toProbe.length) return;
 
       this._clis = app && app._resolveCliCandidates ? app._resolveCliCandidates() : null;
       this._resolveBinaries();
-      if (!this._ffprobe &&
-          (!this._clis || !this._clis.length ||
-           !window.FileSystem || !window.FileSystem.childProcess)) {
-        // nothing to build with, so originals are all there is
-        this._serveOriginals = true;
-        return;
-      }
+      this._canProbe = !!(this._ffprobe ||
+        ((this._clis && this._clis.length) && window.FileSystem && window.FileSystem.childProcess));
 
-      this._probeAll(toProbe);
+      this._classifyDeferred(toProbe, scenes);
+    },
+
+    _classifyDeferred: function (toProbe, scenes) {
+      var s = this;
+      var ep = this._episode;
+      var fs = window.FileSystem;
+      var byPath = {};
+      for (var j = 0; j < scenes.length; j++) {
+        var sp = scenes[j].clip_path || scenes[j].path || '';
+        if (sp) byPath[sp] = scenes[j];
+      }
+      var i = 0;
+      var pending = [];
+      var step = function () {
+        if (ep !== s._episode) return;
+        var limit = Math.min(i + CLASSIFY_BATCH, toProbe.length);
+        for (; i < limit; i++) {
+          var p = toProbe[i];
+          if (fs && fs.fileExists && !fs.fileExists(p)) {
+            delete s._known[p];
+            continue;
+          }
+          var diskProxy = s._existingProxyFor(p);
+          var sc = byPath[p];
+          if (diskProxy) {
+            if (s._isOwnProxy(diskProxy) || s._foreignPlayable[diskProxy] === true) {
+              s._cache[p] = diskProxy;
+              s._playable[p] = false;
+            } else {
+              s._playable[p] = false;
+              s._verifyForeignProxy(diskProxy, p);
+            }
+          } else if (sc && sc.clip_mode === 'reencode') {
+            s._cache[p] = p;
+            s._playable[p] = true;
+          } else {
+            pending.push(p);
+          }
+        }
+        if (i < toProbe.length) {
+          setTimeout(step, CLASSIFY_YIELD_MS);
+          return;
+        }
+        if (pending.length && s._canProbe) {
+          s._probeAll(pending);
+        } else {
+          if (pending.length) s._serveOriginals = true;
+          s._flushWaiters();
+        }
+      };
+      setTimeout(step, 0);
     },
 
     /** add newly materialized clips without discarding probes/proxies already built */
@@ -208,8 +240,13 @@
         this._byNormPath[this._norm(p)] = p;
         var diskProxy = this._existingProxyFor(p);
         if (diskProxy) {
-          this._cache[p] = diskProxy;
-          this._playable[p] = false;
+          if (this._isOwnProxy(diskProxy) || this._foreignPlayable[diskProxy] === true) {
+            this._cache[p] = diskProxy;
+            this._playable[p] = false;
+          } else {
+            this._playable[p] = false;
+            this._verifyForeignProxy(diskProxy, p);
+          }
         } else if (scenes[i].clip_mode === 'reencode') {
           this._cache[p] = p;
           this._playable[p] = true;
@@ -222,17 +259,102 @@
 
     /** the playable path for a clip if it is already known, else null */
     cached: function (clipPath) {
-      if (this._serveOriginals) return clipPath;
-      // not a clip means the source video: never worth proxying a whole episode
       if (!this._known[clipPath]) return clipPath;
       if (this._cache[clipPath]) return this._cache[clipPath];
-      // 0ms disk-cache fast path: if the proxy already exists beside the clip, use it
       var diskProxy = this._existingProxyFor(clipPath);
       if (diskProxy) {
-        this._cache[clipPath] = diskProxy;
-        return diskProxy;
+        if (this._isOwnProxy(diskProxy) || this._foreignPlayable[diskProxy] === true) {
+          this._cache[clipPath] = diskProxy;
+          return diskProxy;
+        }
+        if (this._foreignPlayable[diskProxy] === undefined) this._verifyForeignProxy(diskProxy, clipPath);
+        return null;
       }
+      if (this._serveOriginals) return clipPath;
       return null;
+    },
+
+    _isOwnProxy: function (p) {
+      return /\.x264_480p30\.preview\.mp4$/.test(p) || /[\\/]p_[0-9a-f]{6,}\.preview\.mp4$/.test(p) || /[\\/]p[\\/][0-9a-f]{6,}\.mp4$/.test(p);
+    },
+
+    _foreignPlayable: {},
+    _foreignChecked: {},
+
+    _verifyForeignProxy: function (proxyPath, clipPath) {
+      if (this._foreignChecked[proxyPath]) return;
+      this._foreignChecked[proxyPath] = true;
+      var s = this;
+      this._probeStream(proxyPath, function (ok) {
+        s._foreignPlayable[proxyPath] = ok;
+        if (ok) {
+          s._cache[clipPath] = proxyPath;
+          var waiting = s._waiters[clipPath];
+          if (waiting) {
+            delete s._waiters[clipPath];
+            for (var i = 0; i < waiting.length; i++) waiting[i](proxyPath);
+          }
+        } else {
+          dbg('warn', 'Proxy', 'unplayable preview beside clip, rebuilding: ' + proxyPath);
+          try { window.FileSystem.fs.unlinkSync(proxyPath); } catch (e) {}
+          s._dirIndex = {};
+          s._cache[clipPath] = null;
+          if (s._needBuild.indexOf(clipPath) === -1) s._needBuild.push(clipPath);
+          var stalled = s._waiters[clipPath];
+          if (stalled) {
+            delete s._waiters[clipPath];
+            for (var j = 0; j < stalled.length; j++) s.request(clipPath, stalled[j], true);
+          }
+        }
+      });
+    },
+
+    _probeStream: function (p, cb) {
+      var fs = window.FileSystem;
+      if (!fs || !fs.childProcess || !this._ffprobe) { cb(true); return; }
+      var proc;
+      try {
+        proc = fs.childProcess.spawn(this._ffprobe, [
+          '-v', 'error',
+          '-select_streams', 'v:0',
+          '-show_entries', 'stream=codec_name,pix_fmt',
+          '-of', 'json',
+          p
+        ], { windowsHide: true });
+      } catch (e) {
+        cb(true);
+        return;
+      }
+      this._procs.push(proc);
+      var out = '';
+      var done = false;
+      var finish = function (ok) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s._forget(proc);
+        cb(ok);
+      };
+      var s = this;
+      var timer = setTimeout(function () {
+        s._kill(proc);
+        finish(false);
+      }, 8000);
+      proc.stdout.on('data', function (d) { out += d.toString(); });
+      proc.on('error', function () { finish(true); });
+      proc.on('close', function (code) {
+        if (code !== 0) { finish(false); return; }
+        try {
+          var parsed = JSON.parse(out);
+          var st = parsed && parsed.streams && parsed.streams[0];
+          if (!st) { finish(false); return; }
+          var codec = String(st.codec_name || '').toLowerCase();
+          var pix = String(st.pix_fmt || '').toLowerCase();
+          finish(!!(PLAYABLE_CODECS[codec] && PLAYABLE_PIX_FMTS[pix]));
+        } catch (e) {
+          finish(false);
+        }
+      });
     },
 
     /** playable path for `clipPath`; the callback always runs exactly once, falling back to the original. `urgent` jumps the background queue. */
@@ -254,6 +376,10 @@
       this._wantUrgent[clipPath] = true;
       if (this._playable[clipPath] === false) this._buildNow(clipPath);
       else if (this._playable[clipPath] === undefined) this._probeNow(clipPath);
+    },
+
+    isPending: function (clipPath) {
+      return this._known[clipPath] && !this._cache[clipPath];
     },
 
     /** stop every running build and release anything waiting on one */
@@ -349,7 +475,7 @@
       var timer = setTimeout(function () {
         s._kill(proc);
         s._forget(proc);
-        done({ original: clipPath, playable: true });
+        done({ original: clipPath, playable: false });
       }, 10000);
 
       proc.stdout.on('data', function (d) { out += d.toString(); });
@@ -362,14 +488,14 @@
         clearTimeout(timer);
         s._forget(proc);
         if (code !== 0) {
-          done({ original: clipPath, playable: true });
+          done({ original: clipPath, playable: false });
           return;
         }
         try {
           var parsed = JSON.parse(out);
           var st = parsed && parsed.streams && parsed.streams[0];
           if (!st) {
-            done({ original: clipPath, playable: true });
+            done({ original: clipPath, playable: false });
             return;
           }
           var codec = String(st.codec_name || '').toLowerCase();
@@ -534,9 +660,11 @@
           '-hide_banner', '-loglevel', 'error', '-y',
           '-i', clipPath,
           '-c:v', 'libx264',
-          '-vf', "scale=-2:'min(480,ih)'",
+          '-vf', "scale=-2:'min(480,ih)',format=yuv420p",
           '-preset', 'ultrafast',
           '-crf', '30',
+          '-profile:v', 'baseline',
+          '-level', '3.1',
           '-pix_fmt', 'yuv420p',
           '-movflags', '+faststart',
           '-c:a', 'aac', '-b:a', '96k',
@@ -559,7 +687,8 @@
         clearTimeout(timer);
         s._forget(proc);
         try { fs.fs.unlinkSync(tmp); } catch (e) {}
-        finish(clipPath);
+        dbg('error', 'Proxy', 'encode failed to start for ' + clipPath);
+        finish(null);
       });
       proc.on('close', function (code) {
         clearTimeout(timer);
@@ -572,7 +701,8 @@
           } catch (e) {}
         }
         try { fs.fs.unlinkSync(tmp); } catch (e) {}
-        finish(clipPath);
+        dbg('error', 'Proxy', 'encode exited ' + code + ', leaving clip pending: ' + clipPath);
+        finish(null);
       });
     },
 
@@ -606,7 +736,7 @@
               s._buildFileDirect(c, function (path) {
                 active--;
                 if (ep !== s._episode) return;
-                s._resolve(c, path || c);
+                if (path) s._resolve(c, path);
                 pump();
               });
             })(clip);
@@ -653,7 +783,7 @@
         this._buildFileDirect(clipPath, function (path) {
           if (ep !== s._episode) return;
           delete s._urgent[clipPath];
-          s._resolve(clipPath, path || clipPath);
+          s._resolve(clipPath, path);
           if (s._urgentCount() === 0 && s._resumePrewarm) s._resumePrewarm();
         });
         return;
@@ -689,6 +819,15 @@
     },
 
     _resolve: function (clipPath, playablePath) {
+      if (!playablePath) {
+        dbg('warn', 'Proxy', 'no playable preview for ' + clipPath + ', hover stays on the still');
+        delete this._wantUrgent[clipPath];
+        var stalled = this._waiters[clipPath];
+        if (!stalled) return;
+        delete this._waiters[clipPath];
+        for (var j = 0; j < stalled.length; j++) stalled[j]('');
+        return;
+      }
       this._cache[clipPath] = playablePath;
       delete this._wantUrgent[clipPath];
       var waiting = this._waiters[clipPath];
