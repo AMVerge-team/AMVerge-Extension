@@ -21,6 +21,12 @@
     return String(window.App.settings[name] || '').trim();
   }
 
+  function endsWithStr(str, suffix) {
+    var s = String(str || '');
+    var suf = String(suffix || '');
+    return suf.length === 0 || s.slice(-suf.length) === suf;
+  }
+
   var FileSystem = {
     fs: fs,
     path: path,
@@ -29,6 +35,10 @@
 
     isAvailable: function () {
       return fs !== null;
+    },
+
+    isWindows: function () {
+      return typeof process !== 'undefined' && process.platform === 'win32';
     },
 
     createFolder: function (folder) {
@@ -66,7 +76,7 @@
       try {
         var files = fs.readdirSync(dir);
         if (extension) {
-          return files.filter(function (f) { return f.endsWith(extension); }).map(function (f) { return path.join(dir, f); });
+          return files.filter(function (f) { return endsWithStr(f, extension); }).map(function (f) { return path.join(dir, f); });
         }
         return files.map(function (f) { return path.join(dir, f); });
       } catch (e) {
@@ -132,9 +142,17 @@
     },
 
     fileUrl: function (filePath) {
-      return 'file:///' + encodeURI(String(filePath || '').replace(/\\/g, '/'))
+      var normalized = String(filePath || '').replace(/\\/g, '/');
+      var encoded = encodeURI(normalized)
         .replace(/#/g, '%23')
         .replace(/\?/g, '%3F');
+      if (this.isWindows() && normalized.indexOf('//') === 0) {
+        return 'file:' + encoded;
+      }
+      if (normalized.charAt(0) === '/') {
+        return 'file://' + encoded.replace(/^\/+/, '/');
+      }
+      return 'file:///' + encoded;
     },
 
     getExtension: function (filePath) {
@@ -193,11 +211,13 @@
     },
 
     chooseFile: function (title, startFolder, filter) {
-      if (!childProcess) return '';
+      var cp = this.childProcess || childProcess;
+      if (!cp) return '';
       try {
         filter = filter || 'Video files|*.mp4;*.mkv;*.mov;*.avi;*.webm|All files|*.*';
         startFolder = startFolder || '';
         var psScript = [
+          '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true',
           '$f = New-Object System.Windows.Forms.OpenFileDialog',
@@ -205,11 +225,11 @@
           "$f.Filter = '" + filter.replace(/'/g, "''") + "'",
           startFolder ? "$f.InitialDirectory = '" + startFolder.replace(/'/g, "''") + "'" : '',
           '$f.Multiselect = $false',
-          'if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { "" }'
+          'try { if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { "" } } finally { $f.Dispose(); $top.Dispose() }'
         ].filter(Boolean).join('; ');
-        var result = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
+        var result = cp.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
           encoding: 'utf8',
-          timeout: 30000,
+          timeout: 60000,
           windowsHide: true
         });
         return (result || '').trim();
@@ -219,19 +239,21 @@
     },
 
     chooseFolder: function (title, startFolder) {
-      if (!childProcess) return '';
+      var cp = this.childProcess || childProcess;
+      if (!cp) return '';
       try {
         var psScript = [
+          '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
           'Add-Type -AssemblyName System.Windows.Forms',
           '$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true',
           '$f = New-Object System.Windows.Forms.FolderBrowserDialog',
           "$f.Description = '" + (title || 'Select folder').replace(/'/g, "''") + "'",
           startFolder ? "$f.SelectedPath = '" + startFolder.replace(/'/g, "''") + "'" : '',
-          'if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.SelectedPath } else { "" }'
+          'try { if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.SelectedPath } else { "" } } finally { $f.Dispose(); $top.Dispose() }'
         ].filter(Boolean).join('; ');
-        var result = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
+        var result = cp.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
           encoding: 'utf8',
-          timeout: 30000,
+          timeout: 60000,
           windowsHide: true
         });
         return (result || '').trim();
@@ -258,7 +280,6 @@
         }
       }
 
-      // Prefer Adobe CEP's built-in native dialog (instant, never opens behind AE)
       if (window.cep && window.cep.fs && window.cep.fs.showOpenDialogEx) {
         try {
           var cepRes = window.cep.fs.showOpenDialogEx(
@@ -284,10 +305,12 @@
         var extList = exts.map(function (ext) { return '*.' + ext; }).join(';');
         filter = 'Supported files|' + extList + '|All files|*.*';
       }
-      if (!childProcess) return multiple ? [] : '';
+      var cp = this.childProcess || childProcess;
+      if (!cp) return multiple ? [] : '';
       try {
         if (this.isWindows()) {
           var psScript = [
+            '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
             'Add-Type -AssemblyName System.Windows.Forms',
             '$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true',
             '$f = New-Object System.Windows.Forms.OpenFileDialog',
@@ -295,9 +318,9 @@
             "$f.Filter = '" + filter.replace(/'/g, "''") + "'",
             startFolder ? "$f.InitialDirectory = '" + startFolder.replace(/'/g, "''") + "'" : '',
             '$f.Multiselect = ' + (multiple ? '$true' : '$false'),
-            'if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { if ($f.Multiselect) { $f.FileNames -join "`n" } else { $f.FileName } } else { "" }'
+            'try { if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { if ($f.Multiselect) { $f.FileNames -join "`n" } else { $f.FileName } } else { "" } } finally { $f.Dispose(); $top.Dispose() }'
           ].filter(Boolean).join('; ');
-          var res = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
+          var res = cp.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
             encoding: 'utf8',
             timeout: 60000,
             windowsHide: true
@@ -308,9 +331,9 @@
         }
         if (process.platform === 'darwin') {
           var script = multiple
-            ? 'set fs to choose file with prompt "' + title.replace(/"/g, '\\"') + '" with multiple selections allowed\nset out to ""\nrepeat with f in fs\nset out to out & (POSIX path of f) & linefeed\nend repeat\nreturn out'
-            : 'POSIX path of (choose file with prompt "' + title.replace(/"/g, '\\"') + '")';
-          var macRes = childProcess.execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000 });
+            ? 'on run argv\nset fs to choose file with prompt (item 1 of argv) with multiple selections allowed\nset out to ""\nrepeat with f in fs\nset out to out & (POSIX path of f) & linefeed\nend repeat\nreturn out\nend run'
+            : 'on run argv\nreturn POSIX path of (choose file with prompt (item 1 of argv))\nend run';
+          var macRes = cp.execFileSync('osascript', ['-e', script, '--', title], { encoding: 'utf8', timeout: 60000 });
           var macTrim = (macRes || '').trim();
           if (!macTrim) return multiple ? [] : '';
           return multiple ? macTrim.split(/\r?\n/).filter(Boolean) : macTrim;
@@ -322,7 +345,6 @@
     },
 
     openFolderDialog: function (title, startFolder) {
-      // Prefer Adobe CEP's built-in native folder dialog
       if (window.cep && window.cep.fs && window.cep.fs.showOpenDialogEx) {
         try {
           var cepRes = window.cep.fs.showOpenDialogEx(
@@ -345,10 +367,12 @@
       if (this.isWindows()) {
         return this.chooseFolder(title, startFolder);
       }
-      if (process.platform === 'darwin' && childProcess) {
+      var cp = this.childProcess || childProcess;
+      if (process.platform === 'darwin' && cp) {
         try {
-          var res = childProcess.execFileSync('osascript', [
-            '-e', 'POSIX path of (choose folder with prompt "' + (title || 'Select folder').replace(/"/g, '\\"') + '")'
+          var folderScript = 'on run argv\nreturn POSIX path of (choose folder with prompt (item 1 of argv))\nend run';
+          var res = cp.execFileSync('osascript', [
+            '-e', folderScript, '--', title || 'Select folder'
           ], { encoding: 'utf8', timeout: 60000 });
           return (res || '').trim();
         } catch (e) {
@@ -365,7 +389,6 @@
       var startFolder = opts.startFolder || '';
       var filter = opts.filter || 'All files|*.*';
 
-      // Prefer Adobe CEP's built-in native save dialog
       if (window.cep && window.cep.fs && window.cep.fs.showSaveDialogEx) {
         try {
           var saveExts = opts.extensions || (defaultName.indexOf('.scoutdb') !== -1 ? ['scoutdb'] : null);
@@ -385,10 +408,12 @@
           dbg('warn', 'FileSystem', 'cep.fs.showSaveDialogEx failed: ' + cepErr);
         }
       }
-      if (!childProcess) return '';
+      var cp = this.childProcess || childProcess;
+      if (!cp) return '';
       try {
         if (this.isWindows()) {
           var psScript = [
+            '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
             'Add-Type -AssemblyName System.Windows.Forms',
             '$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true',
             '$f = New-Object System.Windows.Forms.SaveFileDialog',
@@ -396,9 +421,9 @@
             "$f.Filter = '" + filter.replace(/'/g, "''") + "'",
             defaultName ? "$f.FileName = '" + defaultName.replace(/'/g, "''") + "'" : '',
             startFolder ? "$f.InitialDirectory = '" + startFolder.replace(/'/g, "''") + "'" : '',
-            'if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { "" }'
+            'try { if ($f.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileName } else { "" } } finally { $f.Dispose(); $top.Dispose() }'
           ].filter(Boolean).join('; ');
-          var res = childProcess.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
+          var res = cp.execFileSync('powershell.exe', ['-STA', '-NoProfile', '-Command', psScript], {
             encoding: 'utf8',
             timeout: 60000,
             windowsHide: true
@@ -406,9 +431,21 @@
           return (res || '').trim();
         }
         if (process.platform === 'darwin') {
-          var script = 'POSIX path of (choose file name with prompt "' + title.replace(/"/g, '\\"') + '"' +
-            (defaultName ? ' default name "' + defaultName.replace(/"/g, '\\"') + '"' : '') + ')';
-          var macRes = childProcess.execFileSync('osascript', ['-e', script], { encoding: 'utf8', timeout: 60000 });
+          var osaArgs;
+          if (defaultName) {
+            osaArgs = [
+              '-e',
+              'on run argv\nreturn POSIX path of (choose file name with prompt (item 1 of argv) default name (item 2 of argv))\nend run',
+              '--', title, defaultName
+            ];
+          } else {
+            osaArgs = [
+              '-e',
+              'on run argv\nreturn POSIX path of (choose file name with prompt (item 1 of argv))\nend run',
+              '--', title
+            ];
+          }
+          var macRes = cp.execFileSync('osascript', osaArgs, { encoding: 'utf8', timeout: 60000 });
           return (macRes || '').trim();
         }
       } catch (e) {
@@ -418,18 +455,44 @@
     },
 
     revealInExplorer: function (filePath) {
-      if (!childProcess || !filePath) return false;
+      var cp = this.childProcess || childProcess;
+      if (!cp || !filePath) return false;
       try {
         if (this.isWindows()) {
-          childProcess.spawn('explorer.exe', ['/select,' + filePath], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+          var normalizedPath = path ? path.normalize(filePath) : filePath;
+          cp.spawn('explorer.exe', ['/select,' + normalizedPath], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
           return true;
         }
         if (process.platform === 'darwin') {
-          childProcess.spawn('open', ['-R', filePath], { detached: true, stdio: 'ignore' }).unref();
+          cp.spawn('open', ['-R', filePath], { detached: true, stdio: 'ignore' }).unref();
           return true;
         }
       } catch (e) {
         dbg('warn', 'FileSystem', 'revealInExplorer failed: ' + e);
+      }
+      return false;
+    },
+
+    openFolder: function (dirPath) {
+      var cp = this.childProcess || childProcess;
+      if (!cp || !dirPath) return false;
+      try {
+        if (this.isWindows()) {
+          var normalizedDir = path ? path.normalize(dirPath) : dirPath;
+          var winChild = cp.spawn('explorer.exe', [normalizedDir], { detached: true, stdio: 'ignore', windowsHide: true });
+          if (winChild && typeof winChild.unref === 'function') winChild.unref();
+          return true;
+        }
+        if (process.platform === 'darwin') {
+          var macChild = cp.spawn('open', [dirPath], { detached: true, stdio: 'ignore' });
+          if (macChild && typeof macChild.unref === 'function') macChild.unref();
+          return true;
+        }
+        var linChild = cp.spawn('xdg-open', [dirPath], { detached: true, stdio: 'ignore' });
+        if (linChild && typeof linChild.unref === 'function') linChild.unref();
+        return true;
+      } catch (e) {
+        dbg('warn', 'FileSystem', 'openFolder failed: ' + e);
       }
       return false;
     },
@@ -551,20 +614,32 @@
     getSceneScoutDir: function () {
       var envOverride = (process.env.AMVERGE_SCENE_SCOUT_DIR || '').trim();
       if (envOverride) return envOverride;
+      var pMod = this.path;
       var appPaths = this.readAppPaths();
       if (appPaths && appPaths.scene_scout_dir) {
         return appPaths.scene_scout_dir;
       }
-      var path = this.path;
+      var manualEpisodes = appSetting('appEpisodesPath');
+      var episodesDir = '';
+      if (manualEpisodes && pMod) {
+        var nestedEp = pMod.join(manualEpisodes, 'episodes_storage');
+        episodesDir = this.fileExists(nestedEp) ? nestedEp : manualEpisodes;
+      } else if (appPaths && appPaths.episodes_storage_dir) {
+        episodesDir = String(appPaths.episodes_storage_dir).trim();
+      }
+      if (episodesDir && pMod) {
+        return pMod.join(pMod.dirname(episodesDir), 'amverge-scene-scout');
+      }
       var home = this.getHomeDir();
+      if (!pMod) return '';
       if (this.isWindows()) {
-        var appData = process.env.APPDATA || (home ? path.join(home, 'AppData', 'Roaming') : '');
-        return appData ? path.join(appData, 'AMVerge', 'amverge-scene-scout') : '';
+        var appData = process.env.APPDATA || (home ? pMod.join(home, 'AppData', 'Roaming') : '');
+        return appData ? pMod.join(appData, 'AMVerge', 'amverge-scene-scout') : '';
       }
       if (process.platform === 'darwin') {
-        return home ? path.join(home, 'Library', 'Application Support', 'AMVerge', 'amverge-scene-scout') : '';
+        return home ? pMod.join(home, 'Library', 'Application Support', 'AMVerge', 'amverge-scene-scout') : '';
       }
-      return home ? path.join(home, '.local', 'share', 'AMVerge', 'amverge-scene-scout') : '';
+      return home ? pMod.join(home, '.local', 'share', 'AMVerge', 'amverge-scene-scout') : '';
     },
 
     getAppProcessEnv: function () {
@@ -584,6 +659,12 @@
         }
         if (!env.AMVERGE_SCENE_SCOUT_DIR && appPaths.scene_scout_dir) {
           env.AMVERGE_SCENE_SCOUT_DIR = appPaths.scene_scout_dir;
+        }
+      }
+      if (!env.AMVERGE_SCENE_SCOUT_DIR && this.getSceneScoutDir) {
+        var resolvedScoutDir = this.getSceneScoutDir();
+        if (resolvedScoutDir) {
+          env.AMVERGE_SCENE_SCOUT_DIR = resolvedScoutDir;
         }
       }
       env.PYTHONUTF8 = '1';
@@ -821,7 +902,7 @@
 
           for (var k = 0; k < files.length; k++) {
             var f = files[k];
-            if (!f.endsWith('.log') && !f.endsWith('.ldb')) continue;
+            if (!endsWithStr(f, '.log') && !endsWithStr(f, '.ldb')) continue;
             var fullPath = path.join(ldir, f);
             try {
               var buffer = fs.readFileSync(fullPath);

@@ -8,8 +8,231 @@ function jsonEscape(value) {
   return String(value);
 }
 
-function amvergeJson(ok, message, filePath, name) {
-  return '{"ok":' + (ok ? "true" : "false") + ',"message":"' + jsonEscape(message || "") + '","filePath":"' + jsonEscape(filePath || "") + '","name":"' + jsonEscape(name || "") + '"}';
+function amvergeJson(ok, message, filePath, name, duration) {
+  var out = '{"ok":' + (ok ? "true" : "false")
+    + ',"message":"' + jsonEscape(message || "")
+    + '","filePath":"' + jsonEscape(filePath || "")
+    + '","name":"' + jsonEscape(name || "") + '"';
+  if (typeof duration === "number" && isFinite(duration)) {
+    out += ',"duration":' + duration;
+  }
+  out += '}';
+  return out;
+}
+
+function amvergeBatchJson(ok, imported, failed, message) {
+  return '{"ok":' + (ok ? "true" : "false")
+    + ',"imported":' + (imported || 0)
+    + ',"failed":' + (failed || 0)
+    + ',"message":"' + jsonEscape(message || "") + '"}';
+}
+
+function isWindowsOS() {
+  try {
+    return typeof $ !== "undefined" && $.os && String($.os).toLowerCase().indexOf("windows") !== -1;
+  } catch (e) {
+    return false;
+  }
+}
+
+function sameFsPath(a, b) {
+  var sa = String(a || "");
+  var sb = String(b || "");
+  if (!sa || !sb) return false;
+  if (isWindowsOS() || /^[A-Za-z]:[\\/]/.test(sa) || /^[A-Za-z]:[\\/]/.test(sb)) {
+    return sa.replace(/\\/g, "/").toLowerCase() === sb.replace(/\\/g, "/").toLowerCase();
+  }
+  return sa === sb;
+}
+
+function amvergeDecodeArg(val) {
+  if (typeof val !== "string") return val;
+  if (val.indexOf("amverge_uri:") === 0) {
+    try {
+      return decodeURIComponent(val.slice(12));
+    } catch (e) {
+      return val.slice(12);
+    }
+  }
+  return val;
+}
+
+function amvergeResolveFile(rawPath) {
+  var decoded = amvergeDecodeArg(rawPath);
+  var f = null;
+  if (typeof File.encode === "function") {
+    try {
+      f = new File(File.encode(decoded));
+    } catch (e) {
+      f = null;
+    }
+  }
+  if (!f || !f.exists) {
+    f = new File(decoded);
+  }
+  return { file: f, path: decoded };
+}
+
+function amvergeParseJson(text) {
+  if (typeof text !== "string") throw new Error("JSON input must be a string");
+  var at = 0;
+  var len = text.length;
+  var maxDepth = 64;
+
+  function skipWs() {
+    while (at < len) {
+      var c = text.charCodeAt(at);
+      if (c === 32 || c === 9 || c === 10 || c === 13) at++;
+      else break;
+    }
+  }
+
+  function parseString() {
+    if (text.charAt(at) !== '"') throw new Error("Expected string");
+    at++;
+    var out = "";
+    while (at < len) {
+      var ch = text.charAt(at);
+      var code = text.charCodeAt(at);
+      if (ch === '"') {
+        at++;
+        return out;
+      }
+      if (code < 32) throw new Error("Control character in string");
+      if (ch === "\\") {
+        at++;
+        if (at >= len) throw new Error("Unterminated escape");
+        var esc = text.charAt(at);
+        at++;
+        if (esc === '"' || esc === "\\" || esc === "/") out += esc;
+        else if (esc === "b") out += "\b";
+        else if (esc === "f") out += "\f";
+        else if (esc === "n") out += "\n";
+        else if (esc === "r") out += "\r";
+        else if (esc === "t") out += "\t";
+        else if (esc === "u") {
+          var hex = text.slice(at, at + 4);
+          if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new Error("Invalid unicode escape");
+          out += String.fromCharCode(parseInt(hex, 16));
+          at += 4;
+        } else {
+          throw new Error("Invalid escape sequence");
+        }
+      } else {
+        out += ch;
+        at++;
+      }
+    }
+    throw new Error("Unterminated string");
+  }
+
+  function parseNumber() {
+    var start = at;
+    if (text.charAt(at) === "-") at++;
+    if (at >= len) throw new Error("Invalid number");
+    if (text.charAt(at) === "0") {
+      at++;
+    } else if (text.charAt(at) >= "1" && text.charAt(at) <= "9") {
+      while (at < len && text.charAt(at) >= "0" && text.charAt(at) <= "9") at++;
+    } else {
+      throw new Error("Invalid number");
+    }
+    if (at < len && text.charAt(at) === ".") {
+      at++;
+      if (at >= len || text.charAt(at) < "0" || text.charAt(at) > "9") throw new Error("Invalid fraction");
+      while (at < len && text.charAt(at) >= "0" && text.charAt(at) <= "9") at++;
+    }
+    if (at < len && (text.charAt(at) === "e" || text.charAt(at) === "E")) {
+      at++;
+      if (at < len && (text.charAt(at) === "+" || text.charAt(at) === "-")) at++;
+      if (at >= len || text.charAt(at) < "0" || text.charAt(at) > "9") throw new Error("Invalid exponent");
+      while (at < len && text.charAt(at) >= "0" && text.charAt(at) <= "9") at++;
+    }
+    var num = Number(text.slice(start, at));
+    if (!isFinite(num)) throw new Error("Number out of range");
+    return num;
+  }
+
+  function parseArray(depth) {
+    if (depth > maxDepth) throw new Error("Maximum JSON depth exceeded");
+    at++;
+    var arr = [];
+    skipWs();
+    if (at < len && text.charAt(at) === "]") {
+      at++;
+      return arr;
+    }
+    while (at < len) {
+      skipWs();
+      arr.push(parseValue(depth + 1));
+      skipWs();
+      var ch = text.charAt(at);
+      if (ch === "]") {
+        at++;
+        return arr;
+      }
+      if (ch !== ",") throw new Error("Expected comma or closing bracket");
+      at++;
+    }
+    throw new Error("Unterminated array");
+  }
+
+  function parseObject(depth) {
+    if (depth > maxDepth) throw new Error("Maximum JSON depth exceeded");
+    at++;
+    var obj = {};
+    skipWs();
+    if (at < len && text.charAt(at) === "}") {
+      at++;
+      return obj;
+    }
+    while (at < len) {
+      skipWs();
+      var key = parseString();
+      skipWs();
+      if (text.charAt(at) !== ":") throw new Error("Expected colon");
+      at++;
+      skipWs();
+      obj[key] = parseValue(depth + 1);
+      skipWs();
+      var ch = text.charAt(at);
+      if (ch === "}") {
+        at++;
+        return obj;
+      }
+      if (ch !== ",") throw new Error("Expected comma or closing brace");
+      at++;
+    }
+    throw new Error("Unterminated object");
+  }
+
+  function parseValue(depth) {
+    skipWs();
+    if (at >= len) throw new Error("Unexpected end of JSON");
+    var ch = text.charAt(at);
+    if (ch === "{") return parseObject(depth);
+    if (ch === "[") return parseArray(depth);
+    if (ch === '"') return parseString();
+    if (ch === "-" || (ch >= "0" && ch <= "9")) return parseNumber();
+    if (text.slice(at, at + 4) === "true") {
+      at += 4;
+      return true;
+    }
+    if (text.slice(at, at + 5) === "false") {
+      at += 5;
+      return false;
+    }
+    if (text.slice(at, at + 4) === "null") {
+      at += 4;
+      return null;
+    }
+    throw new Error("Unexpected token at " + at);
+  }
+
+  var result = parseValue(0);
+  skipWs();
+  if (at !== len) throw new Error("Unexpected trailing content");
+  return result;
 }
 
 function isPremiere() {
@@ -65,19 +288,23 @@ function importClipToPremiere(filePath, layerName, sourceIn, sourceDuration, tim
       return amvergeJson(false, "No project open");
     }
 
-    var targetFile = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var targetFile = resolved.file;
+    layerName = amvergeDecodeArg(layerName);
     if (!targetFile.exists) {
-      return amvergeJson(false, "File not found: " + filePath);
+      return amvergeJson(false, "File not found: " + resolved.path);
     }
 
     var targetBin = pproFindOrCreateBin(app.project.rootItem, "AMVerge Clips") || app.project.rootItem;
     var projectItem = pproFindItemByPath(targetBin, targetFile.fsName) || pproFindItemByPath(app.project.rootItem, targetFile.fsName);
+    var wasNewlyImported = false;
 
     if (!projectItem) {
       var imported = app.project.importFiles([targetFile.fsName], true, targetBin, false);
       if (!imported) {
         return amvergeJson(false, "Failed to import footage into Premiere Pro");
       }
+      wasNewlyImported = true;
       projectItem = pproFindItemByPath(targetBin, targetFile.fsName);
       if (!projectItem && targetBin.children && targetBin.children.numItems > 0) {
         projectItem = targetBin.children[targetBin.children.numItems - 1];
@@ -88,33 +315,54 @@ function importClipToPremiere(filePath, layerName, sourceIn, sourceDuration, tim
       return amvergeJson(false, "Imported clip could not be located in project");
     }
 
-    if (layerName && projectItem.name !== layerName) {
+    var hasRange = typeof sourceIn === "number" && sourceIn >= 0 && typeof sourceDuration === "number" && sourceDuration > 0;
+    if (wasNewlyImported && !hasRange && layerName && projectItem.name !== layerName) {
       try {
         projectItem.name = layerName;
       } catch (e) {}
     }
 
-    if (typeof sourceIn === "number" && sourceIn >= 0 && typeof sourceDuration === "number" && sourceDuration > 0) {
+    var prevIn = null;
+    var prevOut = null;
+    var modifiedRange = false;
+    if (hasRange) {
       try {
-        // Premiere Pro ticks: 254016000000 ticks per second
+        if (projectItem.getInPoint) prevIn = projectItem.getInPoint(4);
+        if (projectItem.getOutPoint) prevOut = projectItem.getOutPoint(4);
+      } catch (eSave) {}
+      try {
         var inTicks = String(Math.round(sourceIn * 254016000000));
         var outTicks = String(Math.round((sourceIn + sourceDuration) * 254016000000));
         projectItem.setInPoint(inTicks, 4);
         projectItem.setOutPoint(outTicks, 4);
+        modifiedRange = true;
       } catch (e) {}
     }
 
     var seq = app.project.activeSequence;
+    var resultJson;
     if (seq && seq.videoTracks && seq.videoTracks.numTracks > 0) {
       var targetTime = typeof timelineStart === "number" && timelineStart >= 0
         ? timelineStart
         : seq.getPlayerPosition();
-      // overwriteClip places at the playhead without shifting later timeline cuts
       seq.videoTracks[0].overwriteClip(projectItem, targetTime);
-      return amvergeJson(true, "Imported clip to active sequence", filePath, layerName || projectItem.name);
+      resultJson = amvergeJson(true, "Imported clip to active sequence", resolved.path, layerName || projectItem.name, hasRange ? sourceDuration : undefined);
+    } else {
+      resultJson = amvergeJson(true, "Imported clip into AMVerge Clips bin", resolved.path, layerName || projectItem.name, hasRange ? sourceDuration : undefined);
     }
 
-    return amvergeJson(true, "Imported clip into AMVerge Clips bin", filePath, layerName || projectItem.name);
+    if (modifiedRange) {
+      try {
+        if (prevIn && prevIn.ticks !== undefined) projectItem.setInPoint(String(prevIn.ticks), 4);
+        else if (typeof prevIn === "string" && prevIn) projectItem.setInPoint(prevIn, 4);
+        else if (projectItem.clearInPoint) projectItem.clearInPoint(4);
+        if (prevOut && prevOut.ticks !== undefined) projectItem.setOutPoint(String(prevOut.ticks), 4);
+        else if (typeof prevOut === "string" && prevOut) projectItem.setOutPoint(prevOut, 4);
+        else if (projectItem.clearOutPoint) projectItem.clearOutPoint(4);
+      } catch (eRestore) {}
+    }
+
+    return resultJson;
   } catch (err) {
     return amvergeJson(false, "Premiere ExtendScript error: " + String(err));
   }
@@ -250,7 +498,6 @@ function pproGetProjectFootage() {
   }
 }
 
-// Import a scene clip into AE or Premiere Pro - individual params
 function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, sourceIn, sourceDuration, timelineStart) {
   if (isPremiere()) {
     return importClipToPremiere(filePath, layerName, sourceIn, sourceDuration, timelineStart);
@@ -260,9 +507,11 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
       return amvergeJson(false, "No project open");
     }
 
-    var targetFile = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var targetFile = resolved.file;
+    layerName = amvergeDecodeArg(layerName);
     if (!targetFile.exists) {
-      return amvergeJson(false, "File not found: " + filePath);
+      return amvergeJson(false, "File not found: " + resolved.path);
     }
 
     var comp = app.project.activeItem;
@@ -281,7 +530,6 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
       }
     }
 
-    // Find or create 'AMVerge Clips' folder in Project bin
     var folderName = "AMVerge Clips";
     var targetFolder = null;
     for (var f = 1; f <= app.project.numItems; f++) {
@@ -295,12 +543,11 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
       targetFolder = app.project.items.addFolder(folderName);
     }
 
-    // Check if footage already imported in project
     var footage = null;
     for (var j = 1; j <= app.project.numItems; j++) {
       var item = app.project.item(j);
-      if (item instanceof FootageItem && item.mainSource && item.mainSource.file) {
-        if (item.mainSource.file.fsName === targetFile.fsName) {
+      if (item instanceof FootageItem && !item.footageMissing && item.mainSource && item.mainSource.file) {
+        if (sameFsPath(item.mainSource.file.fsName, targetFile.fsName)) {
           footage = item;
           break;
         }
@@ -309,6 +556,7 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
 
     if (!footage) {
       var importOptions = new ImportOptions(targetFile);
+      try { importOptions.sequence = false; } catch (eSeq) {}
       footage = app.project.importFile(importOptions);
     }
 
@@ -331,32 +579,54 @@ function importClipToAE(filePath, layerName, autoScale, offset, prevDuration, so
 
     if (typeof timelineStart !== "number") timelineStart = offset ? prevDuration : 0;
     if (typeof sourceIn !== "number" || sourceIn < 0) sourceIn = 0;
-    layer.startTime = timelineStart - sourceIn;
-    if (typeof sourceDuration === "number" && sourceDuration > 0) {
-      layer.inPoint = timelineStart;
-      layer.outPoint = timelineStart + sourceDuration;
+
+    var fd = (typeof footage.frameDuration === "number" && footage.frameDuration > 0) ? footage.frameDuration : 0;
+    var fDur = (typeof footage.duration === "number" && footage.duration > 0) ? footage.duration : 0;
+
+    if (fd > 0) {
+      sourceIn = Math.round(sourceIn / fd) * fd;
+    }
+    if (fDur > 0 && sourceIn >= fDur) {
+      sourceIn = Math.max(0, fDur - (fd > 0 ? fd : 0.05));
     }
 
-    // Auto-scale to comp dimensions while preserving aspect ratio
-    if (autoScale !== false && footage.width > 0 && footage.height > 0) {
+    var appliedDur = null;
+    layer.startTime = timelineStart - sourceIn;
+    if (typeof sourceDuration === "number" && sourceDuration > 0) {
+      var targetOut = sourceIn + sourceDuration;
+      if (fd > 0) {
+        targetOut = Math.round(targetOut / fd) * fd;
+      }
+      if (fDur > 0 && targetOut > fDur) {
+        targetOut = fDur;
+      }
+      var minDur = fd > 0 ? fd : 0.05;
+      appliedDur = Math.max(minDur, targetOut - sourceIn);
+      if (fDur > 0 && sourceIn + appliedDur > fDur) {
+        appliedDur = Math.max(0.01, fDur - sourceIn);
+      }
+      layer.inPoint = timelineStart;
+      layer.outPoint = timelineStart + appliedDur;
+    }
+
+    if (autoScale !== false && footage.hasVideo !== false && footage.width > 0 && footage.height > 0) {
       var scaleX = (comp.width / footage.width) * 100;
       var scaleY = (comp.height / footage.height) * 100;
       var uniformScale = Math.min(scaleX, scaleY);
-      layer.property("Scale").setValue([uniformScale, uniformScale]);
+      var scaleProp = layer.property("Scale");
+      if (scaleProp) scaleProp.setValue([uniformScale, uniformScale]);
     }
 
-    return amvergeJson(true, "Successfully imported clip", filePath, layerName || footage.name);
+    return amvergeJson(true, "Successfully imported clip", resolved.path, layerName || footage.name, appliedDur !== null ? appliedDur : undefined);
   } catch (err) {
     return amvergeJson(false, "ExtendScript error: " + String(err));
   }
 }
 
-// Import a scene clip into AE
-// Receives JSON string: { filePath, layerName, autoScale, startTime, offset, prevDuration }
 function importSceneToAE(jsonStr) {
   var data = {};
   try {
-    data = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(jsonStr) : eval("(" + jsonStr + ")");
+    data = amvergeParseJson(jsonStr);
   } catch (e) {
     return amvergeJson(false, "Invalid JSON input");
   }
@@ -364,39 +634,120 @@ function importSceneToAE(jsonStr) {
   return importClipToAE(data.filePath, data.layerName, data.autoScale, data.offset, data.prevDuration, data.sourceIn, data.sourceDuration, data.timelineStart);
 }
 
-// Batch import scenes into AE/Premiere in a single undo group
-// Receives JSON: { mode: "playhead"|"span_selected", autoScale: bool, clips: [{ filePath, layerName, sourceIn, sourceDuration }] }
+function pproComputeSpanRange(seq) {
+  var minIn = null;
+  var maxOut = null;
+  try {
+    if (seq && seq.getSelection) {
+      var sel = seq.getSelection();
+      if (sel && sel.length > 0) {
+        for (var i = 0; i < sel.length; i++) {
+          var item = sel[i];
+          if (item && item.start && item.end && typeof item.start.seconds === "number" && typeof item.end.seconds === "number") {
+            if (minIn === null || item.start.seconds < minIn) minIn = item.start.seconds;
+            if (maxOut === null || item.end.seconds > maxOut) maxOut = item.end.seconds;
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  if (minIn !== null && maxOut !== null && maxOut > minIn) {
+    return { start: minIn, end: maxOut };
+  }
+  return null;
+}
+
+function computePlannedDurations(clips, spanStart, spanEnd) {
+  var nats = [];
+  var sumNat = 0;
+  for (var i = 0; i < clips.length; i++) {
+    var d = (typeof clips[i].sourceDuration === "number" && clips[i].sourceDuration > 0) ? clips[i].sourceDuration : 1;
+    nats.push(d);
+    sumNat += d;
+  }
+  if (spanEnd === null || spanEnd <= spanStart) {
+    return nats;
+  }
+  var totalSpan = Math.max(0.05, spanEnd - spanStart);
+  if (sumNat <= totalSpan) {
+    return nats;
+  }
+  var scaled = [];
+  for (var j = 0; j < nats.length; j++) {
+    var share = (nats[j] / sumNat) * totalSpan;
+    scaled.push(Math.min(nats[j], Math.max(0.05, share)));
+  }
+  return scaled;
+}
+
 function importScenesBatchToAE(jsonStr) {
   var data = {};
   try {
-    data = (typeof JSON !== "undefined" && JSON.parse) ? JSON.parse(jsonStr) : eval("(" + jsonStr + ")");
+    data = amvergeParseJson(jsonStr);
   } catch (e) {
-    return amvergeJson(false, "Invalid JSON input");
+    return amvergeBatchJson(false, 0, 0, "Invalid JSON input");
   }
 
-  var clips = data.clips || [];
-  if (!clips.length) return amvergeJson(false, "No clips to import");
+  var clips = data && data.clips ? data.clips : [];
+  if (!clips.length) return amvergeBatchJson(false, 0, 0, "No clips to import");
 
   if (isPremiere()) {
     var tPpro = 0;
+    var pproSpanEnd = null;
     try {
-      if (app.project && app.project.activeSequence && app.project.activeSequence.getPlayerPosition) {
-        tPpro = app.project.activeSequence.getPlayerPosition().seconds || 0;
+      if (app.project && app.project.activeSequence) {
+        var activeSeq = app.project.activeSequence;
+        if (activeSeq.getPlayerPosition) {
+          tPpro = activeSeq.getPlayerPosition().seconds || 0;
+        }
+        if (data.mode === "span_selected") {
+          var pproSpan = pproComputeSpanRange(activeSeq);
+          if (pproSpan) {
+            tPpro = pproSpan.start;
+            pproSpanEnd = pproSpan.end;
+          }
+        }
       }
     } catch (ePpro) {}
+
+    var pproDurs = computePlannedDurations(clips, tPpro, pproSpanEnd);
+    var pproImported = 0;
+    var pproFailed = 0;
+    var pproFirstErr = "";
+
     for (var p = 0; p < clips.length; p++) {
       var pc = clips[p];
-      var pdur = (typeof pc.sourceDuration === "number" && pc.sourceDuration > 0) ? pc.sourceDuration : 1;
-      importClipToPremiere(pc.filePath, pc.layerName, pc.sourceIn || 0, pdur, tPpro);
-      tPpro += pdur;
+      var pdur = pproDurs[p];
+      if (pproSpanEnd !== null) {
+        var pRem = pproSpanEnd - tPpro;
+        if (pRem <= 0.001) break;
+        pdur = Math.min(pdur, pRem);
+      }
+      var pRaw = importClipToPremiere(pc.filePath, pc.layerName, pc.sourceIn || 0, pdur, tPpro);
+      var pRes = null;
+      try { pRes = amvergeParseJson(pRaw); } catch (eParseP) {}
+      if (pRes && pRes.ok) {
+        pproImported++;
+        tPpro += (typeof pRes.duration === "number" && pRes.duration > 0) ? pRes.duration : pdur;
+      } else {
+        pproFailed++;
+        if (!pproFirstErr) pproFirstErr = (pRes && pRes.message) ? pRes.message : "Premiere import failed";
+      }
     }
-    return amvergeJson(true, "Imported " + clips.length + " clip(s)");
+
+    var pproOk = pproImported > 0 && pproFailed === 0;
+    var pproMsg = pproOk
+      ? ("Imported " + pproImported + " clip(s)")
+      : (pproImported > 0
+        ? ("Imported " + pproImported + " clip(s), " + pproFailed + " failed: " + pproFirstErr)
+        : (pproFirstErr || "Failed to import clips"));
+    return amvergeBatchJson(pproOk, pproImported, pproFailed, pproMsg);
   }
 
   try {
-    var comp = app.project.activeItem;
+    var comp = app.project ? app.project.activeItem : null;
     if (!comp || !(comp instanceof CompItem)) {
-      return amvergeJson(false, "Please open or select a composition first.");
+      return amvergeBatchJson(false, 0, clips.length, "Please open or select a composition first.");
     }
 
     var startTime = comp.time || 0;
@@ -412,24 +763,46 @@ function importScenesBatchToAE(jsonStr) {
       spanEnd = maxOut;
     }
 
+    var plannedDurs = computePlannedDurations(clips, startTime, spanEnd);
+    var importedCount = 0;
+    var failedCount = 0;
+    var firstError = "";
+
     app.beginUndoGroup("AMVerge Scene Scout Import");
     try {
       var cursor = startTime;
       for (var i = 0; i < clips.length; i++) {
         var c = clips[i];
-        var dur = (typeof c.sourceDuration === "number" && c.sourceDuration > 0) ? c.sourceDuration : 1;
-        if (spanEnd !== null && clips.length === 1) {
-          dur = Math.max(0.05, spanEnd - startTime);
+        var dur = plannedDurs[i];
+        if (spanEnd !== null) {
+          var remaining = spanEnd - cursor;
+          if (remaining <= 0.001) break;
+          dur = Math.min(dur, remaining);
         }
-        importClipToAE(c.filePath, c.layerName, data.autoScale !== false, 0, 0, c.sourceIn || 0, dur, cursor);
-        cursor += dur;
+        var raw = importClipToAE(c.filePath, c.layerName, data.autoScale !== false, 0, 0, c.sourceIn || 0, dur, cursor);
+        var res = null;
+        try { res = amvergeParseJson(raw); } catch (eParse) {}
+        if (res && res.ok) {
+          importedCount++;
+          cursor += (typeof res.duration === "number" && res.duration > 0) ? res.duration : dur;
+        } else {
+          failedCount++;
+          if (!firstError) firstError = (res && res.message) ? res.message : "Import failed";
+        }
       }
     } finally {
       app.endUndoGroup();
     }
-    return amvergeJson(true, "Imported " + clips.length + " clip(s)");
+
+    var batchOk = importedCount > 0 && failedCount === 0;
+    var batchMsg = batchOk
+      ? ("Imported " + importedCount + " clip(s)")
+      : (importedCount > 0
+        ? ("Imported " + importedCount + " clip(s), " + failedCount + " failed: " + firstError)
+        : (firstError || "Failed to import clips"));
+    return amvergeBatchJson(batchOk, importedCount, failedCount, batchMsg);
   } catch (err) {
-    return amvergeJson(false, "ExtendScript batch error: " + String(err));
+    return amvergeBatchJson(false, 0, clips.length, "ExtendScript batch error: " + String(err));
   }
 }
 
@@ -759,15 +1132,15 @@ function endLayerCapture() {
   return '{"ok":true}';
 }
 
-// Import AI Tool output into active AE comp, aligned to target layer and auto-scaled to comp
 function importToolOutputToAE(filePath, targetLayerIndex, hideOriginal) {
   if (isPremiere()) {
     return importClipToPremiere(filePath);
   }
   try {
-    var f = new File(filePath);
+    var resolved = amvergeResolveFile(filePath);
+    var f = resolved.file;
     if (!f.exists) {
-      return '{"ok":false,"message":"Output file not found: ' + jsonEscape(filePath) + '"}';
+      return '{"ok":false,"message":"Output file not found: ' + jsonEscape(resolved.path) + '"}';
     }
     app.beginUndoGroup("Import AMVerge AI Tool Output");
     var opts = new ImportOptions(f);

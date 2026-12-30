@@ -303,7 +303,7 @@
           <div class="settings-section-title">Optional AI Tools</div>
           <p class="settings-hint">Enable optional AI tools to show them in the sidebar.</p>
           <div class="settings-group">
-            <div class="settings-row settings-row-inline">
+            <div class="settings-row settings-row-inline settings-row-feature">
               <div class="settings-label-stack">
                 <span class="settings-label">Scene Scout</span>
                 <span class="settings-sublabel">Search indexed anime libraries by text or flow</span>
@@ -316,7 +316,7 @@
                 </label>
               </div>
             </div>
-            <div class="settings-row settings-row-inline">
+            <div class="settings-row settings-row-inline settings-row-feature">
               <div class="settings-label-stack">
                 <span class="settings-label">Depth Map</span>
                 <span class="settings-sublabel">Generate depth passes from video layers</span>
@@ -329,7 +329,7 @@
                 </label>
               </div>
             </div>
-            <div class="settings-row settings-row-inline">
+            <div class="settings-row settings-row-inline settings-row-feature">
               <div class="settings-label-stack">
                 <span class="settings-label">Upscaling</span>
                 <span class="settings-sublabel">2x anime &amp; video upscaling</span>
@@ -338,6 +338,35 @@
                 <button class="button button-small" id="settingsInstallUpscaleBtn" onclick="ToolsPanel.installPack('upscale')">Install</button>
                 <label class="custom-checkbox" title="Show Upscaling in AI Tools" style="margin-left:8px">
                   <input type="checkbox" id="settingsEnableUpscale" onchange="ToolsPanel.toggleTool('upscale', this.checked)">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-block">
+          <div class="settings-section-title">Scene Scout</div>
+          <div class="settings-group">
+            <div class="settings-row settings-row-inline settings-row-scout-toggle">
+              <div class="settings-label-stack">
+                <span class="settings-label">Upgrade older collections automatically</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsScoutAutoUpgrade" checked onchange="SettingsPanel.onScoutUpgradeSettingChange()">
+                  <span class="checkmark"></span>
+                </label>
+              </div>
+            </div>
+            <div class="settings-row settings-row-inline settings-row-scout-toggle">
+              <div class="settings-label-stack">
+                <span class="settings-label">Keep a backup before upgrading</span>
+                <span class="settings-sublabel settings-sublabel-warn" id="settingsScoutNoBackupWarn" style="display:none">Older collections will be updated without a backup.</span>
+              </div>
+              <div class="settings-control">
+                <label class="custom-checkbox">
+                  <input type="checkbox" id="settingsScoutBackupUpgrade" checked onchange="SettingsPanel.onScoutUpgradeSettingChange()">
                   <span class="checkmark"></span>
                 </label>
               </div>

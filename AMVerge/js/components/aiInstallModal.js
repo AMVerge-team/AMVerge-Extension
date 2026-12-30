@@ -1,21 +1,98 @@
-/**
- * aiInstallModal.js - offers to install TransNetV2 when the pack is missing.
- *
- * Mirrors the app's AiInstallModal.tsx and reuses its classes, but pips into
- * whichever interpreter it is pointed at. All panel-side Node, no ExtendScript.
- */
 (function () {
   'use strict';
+
+  var DEFAULT_TITLE = 'AI Scene Detection';
+  var DEFAULT_LEDE_PARTS = [
+    "You don't have ",
+    { text: 'TransNetV2', strong: true },
+    ' installed. Would you like to install it now?'
+  ];
+  var DEFAULT_NOTE = 'Finds scene cuts with AI. More accurate than keyframe detection, and fast on an NVIDIA GPU.';
+  var DEFAULT_DOWNLOAD = '~2.7 GB (includes PyTorch)';
+
+  function _appendLedeWithStrongTags(el, text) {
+    var str = String(text || '');
+    var pos = 0;
+    while (pos < str.length) {
+      var openIdx = str.indexOf('<strong>', pos);
+      if (openIdx === -1) {
+        el.appendChild(document.createTextNode(str.slice(pos)));
+        break;
+      }
+      var closeIdx = str.indexOf('</strong>', openIdx + 8);
+      if (closeIdx === -1) {
+        el.appendChild(document.createTextNode(str.slice(pos)));
+        break;
+      }
+      if (openIdx > pos) {
+        el.appendChild(document.createTextNode(str.slice(pos, openIdx)));
+      }
+      var strong = document.createElement('strong');
+      strong.textContent = str.slice(openIdx + 8, closeIdx);
+      el.appendChild(strong);
+      pos = closeIdx + 9;
+    }
+  }
+
+  function _setLede(el, config) {
+    if (!el) return;
+    while (el.firstChild) el.removeChild(el.firstChild);
+
+    if (config && Array.isArray(config.ledeParts) && config.ledeParts.length) {
+      for (var i = 0; i < config.ledeParts.length; i++) {
+        var part = config.ledeParts[i];
+        if (typeof part === 'string') {
+          el.appendChild(document.createTextNode(part));
+        } else if (part && typeof part === 'object') {
+          var txt = part.text != null ? String(part.text) : (part.strong != null ? String(part.strong) : '');
+          if (part.strong) {
+            var sEl = document.createElement('strong');
+            sEl.textContent = txt;
+            el.appendChild(sEl);
+          } else {
+            el.appendChild(document.createTextNode(txt));
+          }
+        }
+      }
+      return;
+    }
+
+    var text = (config && config.lede) ? String(config.lede) : ('Install ' + ((config && config.title) || 'AI pack') + '?');
+    if (config && config.ledeHighlight) {
+      var hl = String(config.ledeHighlight);
+      var idx = text.indexOf(hl);
+      if (idx !== -1) {
+        if (idx > 0) el.appendChild(document.createTextNode(text.slice(0, idx)));
+        var hlEl = document.createElement('strong');
+        hlEl.textContent = hl;
+        el.appendChild(hlEl);
+        if (idx + hl.length < text.length) el.appendChild(document.createTextNode(text.slice(idx + hl.length)));
+        return;
+      }
+    }
+
+    if (text.indexOf('<strong>') !== -1) {
+      _appendLedeWithStrongTags(el, text);
+    } else {
+      el.textContent = text;
+    }
+  }
+
+  function _getDownloadEl() {
+    var byId = document.getElementById('aiInstallDownload');
+    if (byId) return byId;
+    return document.querySelector('#aiInstallConfirm .aid-facts dd');
+  }
 
   var AiInstallModal = {
     _app: null,
     _proc: null,
+    _job: null,
 
     init: function (app) {
       this._app = app;
     },
 
-    /** true when a CLI failure was the missing AI pack rather than a real error */
     looksLikeMissingMlPack: function (message) {
       if (!message) return false;
       var text = String(message).toLowerCase();
@@ -23,30 +100,62 @@
              text.indexOf('amverge[ml]') !== -1;
     },
 
+    _resetProgressUI: function () {
+      var errors = document.getElementById('aiInstallErrors');
+      if (errors) {
+        errors.style.display = 'none';
+        errors.textContent = '';
+      }
+      var btn = document.getElementById('aiInstallCloseBtn');
+      if (btn) btn.textContent = 'Cancel';
+    },
+
     open: function () {
       var overlay = document.getElementById('aiInstallModal');
       if (!overlay) return;
       this._job = null;
+      this._resetProgressUI();
+
+      var title = document.getElementById('aiInstallTitle');
+      if (title) title.textContent = DEFAULT_TITLE;
+      var lede = document.getElementById('aiInstallLede');
+      _setLede(lede, { ledeParts: DEFAULT_LEDE_PARTS });
+      var note = document.querySelector('#aiInstallConfirm .aid-note');
+      if (note) note.textContent = DEFAULT_NOTE;
+      var dl = _getDownloadEl();
+      if (dl) dl.textContent = DEFAULT_DOWNLOAD;
+
       overlay.style.display = '';
       this._setStage('confirm');
       this._describeTarget();
     },
 
-    /** same dialog, driven by an explicit runtime job rather than the ml pack */
     openRuntimeJob: function (config) {
       var overlay = document.getElementById('aiInstallModal');
       if (!overlay) return;
+      config = config || {};
 
       this._job = config;
+      this._resetProgressUI();
       overlay.style.display = '';
       this._setStage('confirm');
 
       var title = document.getElementById('aiInstallTitle');
-      if (title) title.textContent = config.title;
+      if (title) title.textContent = config.title || DEFAULT_TITLE;
       var lede = document.getElementById('aiInstallLede');
-      if (lede) lede.textContent = config.lede || ('Install ' + config.title + '?');
+      _setLede(lede, config);
       var note = document.querySelector('#aiInstallConfirm .aid-note');
-      if (note) note.textContent = config.note;
+      if (note) note.textContent = config.note != null ? config.note : '';
+      var dl = _getDownloadEl();
+      if (dl) {
+        if (config.downloadText !== undefined) {
+          dl.textContent = config.downloadText || '';
+        } else if (config.job && config.job.gpuDecode === false) {
+          dl.textContent = 'None (removes Nelux only)';
+        } else {
+          dl.textContent = DEFAULT_DOWNLOAD;
+        }
+      }
       this._describeTarget();
     },
 
@@ -62,8 +171,6 @@
       if (progress) progress.style.display = stage === 'confirm' ? 'none' : '';
     },
 
-    /** which environment this lands in, since that is the thing most likely to
-     *  surprise someone who already installed it elsewhere */
     _describeTarget: function () {
       var target = document.getElementById('aiInstallTarget');
       if (!target || !window.AmvergeRuntime) return;
@@ -84,13 +191,11 @@
         return;
       }
 
+      this._resetProgressUI();
       this._setStage('installing');
       this._setMessage('Starting install...');
       this._setIndeterminate(true);
 
-      // everything goes through the shared runtime, so an install here is the
-      // same environment the desktop app would build, and either product can
-      // be the one that creates it
       var job = this._job ? this._job.job : { extras: ['ml'], gpu: true, gpuDecode: false };
       var onFinished = this._job && this._job.onFinished;
 
@@ -116,7 +221,7 @@
         window.AmvergeRuntime.cancel();
       }
       if (this._proc) {
-        try { this._proc.kill(); } catch (e) { /* already gone */ }
+        try { this._proc.kill(); } catch (e) {}
         this._proc = null;
       }
       this.close();
@@ -131,7 +236,7 @@
       var fill = document.getElementById('aiInstallFill');
       if (!fill) return;
       fill.classList.toggle('aid-fill-indeterminate', !!on);
-      fill.style.width = on ? '100%' : '100%';
+      fill.style.width = '100%';
     },
 
     _setDone: function () {

@@ -48,8 +48,10 @@
       for (var j = 0; j < panes.length; j++) {
         panes[j].classList.toggle('active', panes[j].getAttribute('data-settings-tab') === this._activeSubTab);
       }
-      if (this._activeSubTab === 'ai' && window.ToolsPanel) {
-        window.ToolsPanel.refreshPackStatus();
+      if (this._activeSubTab === 'ai') {
+        if (window.ToolsPanel) window.ToolsPanel.refreshPackStatus();
+        if (window.ScoutPanel) window.ScoutPanel.refreshPackStatus();
+        this.updateScoutBackupWarn();
       }
       if (this._activeSubTab === 'storage') {
         this.updateCacheUsage();
@@ -142,6 +144,7 @@
       var timestampsBox = document.getElementById('settingsShowTimestamps');
       if (timestampsBox) timestampsBox.checked = settings.showClipTimestamps !== false;
 
+      this.syncScoutSettings(settings);
       var depthEnableBox = document.getElementById('settingsEnableDepth');
       if (depthEnableBox) depthEnableBox.checked = settings.depthPassEnabled === true;
       var upscaleEnableBox = document.getElementById('settingsEnableUpscale');
@@ -622,6 +625,34 @@
         ? 'explorer "' + dir.replace(/"/g, '') + '"'
         : 'open "' + dir.replace(/"/g, '\\"') + '"';
       fs.childProcess.exec(cmd);
+    },
+
+    syncScoutSettings: function (settings) {
+      var s = settings || (window.App && window.App.settings) || {};
+      var scoutEnableBox = document.getElementById('settingsEnableScout');
+      if (scoutEnableBox) scoutEnableBox.checked = s.sceneScoutEnabled !== false;
+      var scoutAutoUp = document.getElementById('settingsScoutAutoUpgrade');
+      if (scoutAutoUp) scoutAutoUp.checked = s.scoutAutoUpgradeDatabases !== false;
+      var scoutBackupUp = document.getElementById('settingsScoutBackupUpgrade');
+      if (scoutBackupUp) scoutBackupUp.checked = s.scoutBackupBeforeUpgrade !== false;
+      this.updateScoutBackupWarn();
+    },
+
+    updateScoutBackupWarn: function () {
+      var autoUpEl = document.getElementById('settingsScoutAutoUpgrade');
+      var backupEl = document.getElementById('settingsScoutBackupUpgrade');
+      var warnEl = document.getElementById('settingsScoutNoBackupWarn');
+      if (!warnEl) return;
+      var autoOn = autoUpEl ? !!autoUpEl.checked : true;
+      var backupOn = backupEl ? !!backupEl.checked : true;
+      warnEl.style.display = (autoOn && !backupOn) ? '' : 'none';
+    },
+
+    onScoutUpgradeSettingChange: function () {
+      this.updateScoutBackupWarn();
+      if (window.App && typeof window.App.saveSettings === 'function') {
+        window.App.saveSettings();
+      }
     },
 
     refreshSystemStatus: function () {

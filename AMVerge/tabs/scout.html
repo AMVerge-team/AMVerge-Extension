@@ -1,37 +1,45 @@
 <div id="page-scout" class="page">
   <div class="scout-layout">
-    <!-- Left Collections Sidebar -->
-    <aside class="scout-sidebar" id="scoutSidebar">
+    <aside class="scout-sidebar" id="scoutSidebar" aria-label="Collections">
       <div class="scout-sidebar-head">
         <span class="scout-sidebar-title">Collections</span>
         <div class="scout-sidebar-actions">
-          <button type="button" class="scout-icon-btn" title="New collection" onclick="ScoutPanel.openCreateModal()">+</button>
-          <button type="button" class="scout-icon-btn" title="Open existing .scoutdb" onclick="ScoutPanel.openExistingDb()">
+          <button type="button" class="scout-icon-btn" title="New collection" aria-label="New collection" onclick="ScoutPanel.openCreateModal()">
+            <svg class="icon"><use href="#icon-scout-plus"/></svg>
+          </button>
+          <button type="button" class="scout-icon-btn" title="Open existing .scoutdb" aria-label="Open existing database" onclick="ScoutPanel.openExistingDb()">
             <svg class="icon"><use href="#icon-folder-open"/></svg>
           </button>
-          <button type="button" class="scout-icon-btn" title="Refresh collections" onclick="ScoutPanel.refreshDatabases()">
+          <button type="button" class="scout-icon-btn" title="Refresh collections" aria-label="Refresh collections" onclick="ScoutPanel.refreshDatabases()">
             <svg class="icon"><use href="#icon-sync"/></svg>
           </button>
-          <button type="button" class="scout-icon-btn scout-sidebar-close-btn" title="Close collections" onclick="ScoutPanel.toggleSidebar()">
+          <button type="button" class="scout-icon-btn scout-sidebar-close-btn" title="Close collections" aria-label="Close collections" onclick="ScoutPanel.toggleSidebar()">
             <svg class="icon"><use href="#icon-x"/></svg>
           </button>
         </div>
+      </div>
+      <div id="scoutDbFilterWrap" class="scout-db-filter-wrap" style="display:none">
+        <svg class="icon scout-db-filter-icon"><use href="#icon-search"/></svg>
+        <input type="text" id="scoutDbFilterInput" class="scout-db-filter-input" placeholder="Filter collections..." autocomplete="off" oninput="ScoutPanel.setDbFilter(this.value)">
+        <button type="button" id="scoutDbFilterClear" class="scout-db-filter-clear" style="display:none" title="Clear filter" aria-label="Clear filter" onclick="ScoutPanel.setDbFilter('')">
+          <svg class="icon"><use href="#icon-x"/></svg>
+        </button>
       </div>
       <div class="scout-db-list" id="scoutDbList">
         <div class="scout-empty-hint">Loading collections...</div>
       </div>
     </aside>
+    <div id="scoutSidebarBackdrop" class="scout-sidebar-backdrop" onclick="ScoutPanel.toggleSidebar()"></div>
 
-    <!-- Main Workspace -->
     <div class="scout-main">
-      <!-- Pack Missing Banner -->
       <div id="scoutPackBanner" class="scout-banner" style="display:none">
-        <svg class="icon"><use href="#icon-warn"/></svg>
-        <span>Scene Scout AI pack is not installed.</span>
-        <button type="button" class="button button-small button-accent" onclick="ScoutPanel.installPack('scout')">Install Scout Pack</button>
+        <div class="scout-banner-msg">
+          <svg class="icon"><use href="#icon-warn"/></svg>
+          <span class="scout-banner-text">Scene Scout AI pack is not installed.</span>
+        </div>
+        <button type="button" class="button button-small button-accent scout-banner-btn" onclick="ScoutPanel.installPack('scout')">Install Scout Pack</button>
       </div>
 
-      <!-- Progress Bar -->
       <div id="scoutProgressWrap" class="scout-progress-wrap" style="display:none">
         <div class="scout-progress-head">
           <span id="scoutProgressLabel" class="scout-progress-label">Indexing...</span>
@@ -43,7 +51,6 @@
         </div>
       </div>
 
-      <!-- Hero View (First-Visit Onboarding) -->
       <div id="scoutHeroView" class="scout-hero">
         <div class="scout-hero-topbar">
           <button type="button" class="button button-small" onclick="ScoutPanel.toggleSidebar()" title="Collections">
@@ -61,7 +68,10 @@
 
           <div class="scout-hero-search">
             <input type="text" id="scoutHeroInput" class="scout-search-input" placeholder="e.g. sword fight in the rain, dramatic sunset close-up..." autocomplete="off">
-            <button type="button" class="button button-accent" onclick="ScoutPanel.submitHeroSearch()">
+            <button type="button" class="scout-icon-btn scout-hero-img-btn" id="scoutHeroImgBtn" title="Search by reference image" aria-label="Search by reference image" onclick="ScoutPanel.pickHeroReferenceImage()">
+              <svg class="icon"><use href="#icon-image"/></svg>
+            </button>
+            <button type="button" class="button button-accent scout-hero-search-btn" onclick="ScoutPanel.submitHeroSearch()">
               <svg class="icon"><use href="#icon-scene-scout"/></svg><span>Search</span>
             </button>
           </div>
@@ -81,42 +91,46 @@
           <div class="scout-hero-steps">
             <div class="scout-step"><span class="scout-step-num">1</span><span>Create or open a collection</span></div>
             <div class="scout-step"><span class="scout-step-num">2</span><span>Index episodes or clips</span></div>
-            <div class="scout-step"><span class="scout-step-num">3</span><span>Search &amp; import trimmed to AE</span></div>
+            <div class="scout-step"><span class="scout-step-num">3</span><span>Search &amp; import trimmed to <span data-scout-host>AE</span></span></div>
           </div>
         </div>
       </div>
 
-      <!-- Active Workspace View -->
       <div id="scoutActiveView" class="scout-active" style="display:none">
-        <!-- Toolbar -->
         <div class="scout-toolbar">
-          <div class="scout-toolbar-left">
-            <button type="button" class="scout-icon-btn" id="scoutSidebarToggleBtn" title="Toggle collections sidebar" onclick="ScoutPanel.toggleSidebar()">
-              <svg class="icon"><use href="#icon-layers"/></svg>
-            </button>
-            <button type="button" class="scout-icon-btn" title="Back to Hero" onclick="ScoutPanel.showHero()">
-              <svg class="icon"><use href="#icon-chevron-left"/></svg>
-            </button>
-            <button type="button" class="button button-small" onclick="ScoutPanel.openAddEpisodesModal()" title="Add videos to a collection">
-              <svg class="icon"><use href="#icon-import"/></svg><span>Add Videos</span>
-            </button>
-            <div class="scout-mode-tabs">
-              <button type="button" class="scout-mode-btn active" id="scoutModeSearchBtn" onclick="ScoutPanel.setMode('search')">Search</button>
-              <button type="button" class="scout-mode-btn" id="scoutModeFlowBtn" onclick="ScoutPanel.setMode('flow')">Flow / Match</button>
+          <div class="scout-toolbar-main">
+            <div class="scout-toolbar-left">
+              <button type="button" class="scout-icon-btn" id="scoutSidebarToggleBtn" title="Toggle collections sidebar" aria-label="Toggle collections sidebar" onclick="ScoutPanel.toggleSidebar()">
+                <svg class="icon"><use href="#icon-layers"/></svg>
+              </button>
+              <button type="button" class="scout-icon-btn" title="Back to Hero" aria-label="Back to Hero" onclick="ScoutPanel.showHero()">
+                <svg class="icon"><use href="#icon-chevron-left"/></svg>
+              </button>
+              <button type="button" class="button button-small scout-add-btn" onclick="ScoutPanel.openAddEpisodesModal()" title="Add videos to a collection">
+                <svg class="icon"><use href="#icon-import"/></svg><span class="scout-lbl-full">Add Videos</span><span class="scout-lbl-short">Add</span>
+              </button>
+              <div class="scout-mode-tabs">
+                <button type="button" class="scout-mode-btn active" id="scoutModeSearchBtn" onclick="ScoutPanel.setMode('search')">Search</button>
+                <button type="button" class="scout-mode-btn" id="scoutModeFlowBtn" onclick="ScoutPanel.setMode('flow')"><span class="scout-lbl-full">Flow / Match</span><span class="scout-lbl-short">Flow</span></button>
+              </div>
+            </div>
+            <div class="scout-toolbar-end">
+              <button type="button" class="scout-icon-btn scout-settings-btn" id="scoutSettingsBtn" title="Search settings" aria-label="Search settings" onclick="ScoutPanel.toggleSettingsPopover()">
+                <svg class="icon"><use href="#icon-settings"/></svg>
+              </button>
             </div>
           </div>
 
-          <div class="scout-toolbar-right">
-            <span id="scoutSelCount" class="scout-sel-count" style="display:none">0 selected</span>
-            <button type="button" class="button button-small button-accent" id="scoutImportSelBtn" style="display:none" onclick="ScoutPanel.importSelectedToAE()">
-              <svg class="icon"><use href="#icon-import"/></svg><span>Import</span>
-            </button>
-            <button type="button" class="scout-icon-btn" id="scoutSettingsBtn" title="Search settings" onclick="ScoutPanel.toggleSettingsPopover()">
-              <svg class="icon"><use href="#icon-settings"/></svg>
-            </button>
+          <div class="scout-toolbar-right" id="scoutSelectionBar" style="display:none">
+            <span id="scoutSelCount" class="scout-sel-count">0 selected</span>
+            <div class="scout-sel-actions">
+              <button type="button" class="button button-small" id="scoutClearSelBtn" onclick="ScoutPanel.clearSelection()" title="Clear selection">Clear</button>
+              <button type="button" class="button button-small button-accent" id="scoutImportSelBtn" onclick="ScoutPanel.importSelectedToAE()">
+                <svg class="icon"><use href="#icon-import"/></svg><span>Import</span>
+              </button>
+            </div>
           </div>
 
-          <!-- Settings Popover -->
           <div id="scoutSettingsPopover" class="scout-popover" style="display:none">
             <div class="scout-pop-row">
               <span class="scout-pop-label">Results (top-k)</span>
@@ -126,7 +140,7 @@
                 <button type="button" class="scout-chip" data-topk="48" onclick="ScoutPanel.setTopK(48)">48</button>
                 <button type="button" class="scout-chip" data-topk="96" onclick="ScoutPanel.setTopK(96)">96</button>
                 <button type="button" class="scout-chip" data-topk="200" onclick="ScoutPanel.setTopK(200)">200</button>
-                <input type="number" id="scoutTopKCustom" class="scout-pop-input" min="1" max="500" onchange="ScoutPanel.setTopK(this.value)">
+                <input type="number" id="scoutTopKCustom" class="scout-pop-input" min="1" max="500" aria-label="Custom results count" onchange="ScoutPanel.setTopK(this.value)">
               </div>
             </div>
             <label class="scout-pop-check">
@@ -162,46 +176,52 @@
           </div>
         </div>
 
-        <!-- Search Mode View -->
         <div id="scoutSearchView" class="scout-view">
           <div class="scout-search-bar">
             <input type="text" id="scoutSearchInput" class="scout-search-input" placeholder="Describe a scene or paste an image..." autocomplete="off">
-            <button type="button" class="scout-icon-btn" id="scoutPickImgBtn" title="Attach reference image (or Ctrl+V)" onclick="ScoutPanel.pickReferenceImage()">
+            <button type="button" class="scout-icon-btn" id="scoutPickImgBtn" title="Attach reference image (or Ctrl+V)" aria-label="Attach reference image" onclick="ScoutPanel.pickReferenceImage()">
               <svg class="icon"><use href="#icon-image"/></svg>
             </button>
-            <button type="button" class="scout-icon-btn" id="scoutClearSearchBtn" title="Clear" onclick="ScoutPanel.clearSearch()" style="display:none">
+            <button type="button" class="scout-icon-btn" id="scoutClearSearchBtn" title="Clear search" aria-label="Clear search" onclick="ScoutPanel.clearSearch()" style="display:none">
               <svg class="icon"><use href="#icon-x"/></svg>
             </button>
-            <button type="button" class="button button-small button-accent" id="scoutSearchSubmitBtn" onclick="ScoutPanel.runSearch()">
+            <button type="button" class="button button-small button-accent scout-search-submit-btn" id="scoutSearchSubmitBtn" onclick="ScoutPanel.runSearch()">
               <svg class="icon"><use href="#icon-search"/></svg><span>Search</span>
             </button>
           </div>
           <div id="scoutRefImgBar" class="scout-ref-bar" style="display:none">
             <div class="scout-ref-chip">
-              <img id="scoutRefImgThumb" class="scout-ref-thumb" src="" alt="">
+              <img id="scoutRefImgThumb" class="scout-ref-thumb" alt="">
               <span id="scoutRefImgName" class="scout-ref-name"></span>
-              <button type="button" class="scout-icon-btn" title="Remove reference image" onclick="ScoutPanel.clearReferenceImage()">&#10005;</button>
+              <button type="button" class="scout-icon-btn" title="Remove reference image" aria-label="Remove reference image" onclick="ScoutPanel.clearReferenceImage()">
+                <svg class="icon"><use href="#icon-x"/></svg>
+              </button>
             </div>
             <div id="scoutHybridWrap" class="scout-hybrid-wrap" style="display:none">
               <span class="scout-hybrid-lbl">Image</span>
-              <input type="range" id="scoutHybridSlider" class="scout-hybrid-slider" min="0" max="100" value="50" oninput="ScoutPanel.setHybridWeight(this.value)">
+              <input type="range" id="scoutHybridSlider" class="settings-range scout-hybrid-slider" min="0" max="100" value="50" aria-label="Image versus text weight" oninput="ScoutPanel.setHybridWeight(this.value)">
               <span class="scout-hybrid-lbl">Text</span>
             </div>
           </div>
           <div id="scoutStatusMsg" class="scout-status-msg" style="display:none"></div>
-          <div id="scoutResultsGrid" class="clips-grid scout-results-grid"></div>
+          <div id="scoutResultsScroll" class="scout-results-scroll">
+            <div id="scoutResultsGrid" class="clips-grid scout-results-grid"></div>
+          </div>
         </div>
 
-        <!-- Flow / Match Mode View -->
         <div id="scoutFlowView" class="scout-view scout-flow-view" style="display:none">
           <div class="scout-flow-top" id="scoutFlowTop">
             <div class="scout-flow-controls">
-              <button type="button" class="button button-small" onclick="ScoutPanel.pickFlowClip()">
-                <svg class="icon"><use href="#icon-video"/></svg><span>Pick Reference Clip</span>
-              </button>
-              <span id="scoutFlowClipName" class="scout-flow-clip-name">No clip selected</span>
-              <input type="text" id="scoutFlowQueryInput" class="scout-search-input scout-flow-query" placeholder="Optional text refinement..." autocomplete="off">
-              <button type="button" class="button button-small button-accent" onclick="ScoutPanel.runFlowSearch()">Match</button>
+              <div class="scout-flow-row-clip">
+                <button type="button" class="button button-small scout-flow-pick-btn" onclick="ScoutPanel.pickFlowClip()">
+                  <svg class="icon"><use href="#icon-video"/></svg><span class="scout-lbl-full">Pick Reference Clip</span><span class="scout-lbl-short">Pick Clip</span>
+                </button>
+                <span id="scoutFlowClipName" class="scout-flow-clip-name">No clip selected</span>
+              </div>
+              <div class="scout-flow-row-query">
+                <input type="text" id="scoutFlowQueryInput" class="scout-search-input scout-flow-query" placeholder="Optional text refinement..." autocomplete="off">
+                <button type="button" class="button button-small button-accent scout-flow-match-btn" onclick="ScoutPanel.runFlowSearch()">Match</button>
+              </div>
             </div>
             <div class="scout-flow-player-wrap" id="scoutFlowPlayerWrap">
               <video id="scoutFlowVideo" class="scout-flow-video" controls muted playsinline></video>
@@ -211,15 +231,19 @@
           <div class="scout-flow-splitter" id="scoutFlowSplitter" title="Drag to resize"></div>
           <div class="scout-flow-bottom" id="scoutFlowBottom">
             <div id="scoutFlowStatusMsg" class="scout-status-msg" style="display:none"></div>
-            <div id="scoutFlowResultsGrid" class="clips-grid scout-results-grid"></div>
+            <div id="scoutFlowResultsScroll" class="scout-results-scroll">
+              <div id="scoutFlowResultsGrid" class="clips-grid scout-results-grid"></div>
+            </div>
           </div>
         </div>
+      </div>
+      <div id="scoutDropOverlay" class="scout-drop-overlay" style="display:none" aria-hidden="true">
+        <div class="scout-drop-label" id="scoutDropLabel">Drop files here</div>
       </div>
     </div>
   </div>
 
-  <!-- Create Collection Modal -->
-  <div id="scoutCreateDbModal" class="modal-overlay" style="display:none">
+  <div id="scoutCreateDbModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:360px">
       <h2 class="modal-title">New Collection</h2>
       <p class="modal-desc">Create a new Scene Scout database (.scoutdb).</p>
@@ -235,16 +259,15 @@
     </div>
   </div>
 
-  <!-- Add Episodes Modal -->
-  <div id="scoutAddEpisodesModal" class="modal-overlay" style="display:none">
+  <div id="scoutAddEpisodesModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:380px">
       <h2 class="modal-title">Add Videos to Collection</h2>
       <div class="scout-modal-field">
-        <label>Collection</label>
+        <label for="scoutAddDbSelect">Collection</label>
         <select id="scoutAddDbSelect" class="settings-select"></select>
       </div>
       <div class="scout-modal-field">
-        <label>Scene Detector</label>
+        <label for="scoutAddDetectorSelect">Scene Detector</label>
         <select id="scoutAddDetectorSelect" class="settings-select">
           <option value="keyframe_detection">Keyframe (Fast)</option>
           <option value="transnetv2_gpu">TransNetV2 (AI Accurate)</option>
@@ -266,8 +289,7 @@
     </div>
   </div>
 
-  <!-- Database Picker Prompt Modal -->
-  <div id="scoutDbPromptModal" class="modal-overlay" style="display:none">
+  <div id="scoutDbPromptModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:340px">
       <h2 class="modal-title">Select Collections</h2>
       <p class="modal-desc">Choose at least one collection to search.</p>
@@ -279,8 +301,7 @@
     </div>
   </div>
 
-  <!-- Missing File Modal -->
-  <div id="scoutMissingFileModal" class="modal-overlay" style="display:none">
+  <div id="scoutMissingFileModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:360px">
       <h2 class="modal-title" style="color:#f59e0b">Source File Missing</h2>
       <p id="scoutMissingFilePath" class="modal-desc" style="word-break:break-all"></p>
@@ -292,8 +313,7 @@
     </div>
   </div>
 
-  <!-- Rename Collection Modal -->
-  <div id="scoutRenameDbModal" class="modal-overlay" style="display:none">
+  <div id="scoutRenameDbModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:340px">
       <h2 class="modal-title">Rename Collection</h2>
       <input type="text" id="scoutRenameDbInput" class="scout-search-input" style="width:100%;margin-bottom:12px">
@@ -304,24 +324,34 @@
     </div>
   </div>
 
-  <!-- Confirm Action Modal (Zero Native Dialogs) -->
-  <div id="scoutConfirmModal" class="modal-overlay" style="display:none">
+  <div id="scoutConfirmModal" class="modal-overlay scout-modal" role="dialog" aria-modal="true" style="display:none">
     <div class="modal-content" style="max-width:340px;text-align:center">
       <h2 class="modal-title" id="scoutConfirmTitle" style="color:#ef4444">Confirm</h2>
       <p id="scoutConfirmDesc" class="modal-desc"></p>
       <div class="scout-modal-actions scout-modal-actions-center">
         <button type="button" class="button button-small" onclick="ScoutPanel.closeConfirmModal()">Cancel</button>
-        <button type="button" class="button button-small button-danger" onclick="ScoutPanel.executeConfirmAction()">Delete</button>
+        <button type="button" class="button button-small button-danger" id="scoutConfirmActionBtn" onclick="ScoutPanel.executeConfirmAction()">Delete</button>
       </div>
     </div>
   </div>
 
-  <!-- Context Menu -->
-  <div id="scoutContextMenu" class="scout-context-menu" style="display:none">
-    <button type="button" onclick="ScoutPanel.ctxImport()">Import to AE / Premiere</button>
-    <button type="button" onclick="ScoutPanel.ctxImportSpan()">Import spanning selected layer</button>
-    <button type="button" onclick="ScoutPanel.ctxFlow()">Match / Flow from clip</button>
-    <button type="button" onclick="ScoutPanel.ctxReveal()">Reveal source file</button>
-    <button type="button" onclick="ScoutPanel.ctxCopyTime()">Copy timestamp</button>
+  <div id="scoutContextMenu" class="scout-context-menu" role="menu" style="display:none">
+    <button type="button" role="menuitem" onclick="ScoutPanel.ctxImport()">Import to <span data-scout-host>AE</span></button>
+    <button type="button" role="menuitem" onclick="ScoutPanel.ctxImportSpan()">Import spanning selected layer</button>
+    <button type="button" role="menuitem" onclick="ScoutPanel.ctxFlow()">Match / Flow from clip</button>
+    <button type="button" role="menuitem" onclick="ScoutPanel.ctxReveal()">Reveal source file</button>
+    <button type="button" role="menuitem" onclick="ScoutPanel.ctxCopyTime()">Copy timestamp</button>
+  </div>
+
+  <div id="scoutDbContextMenu" class="scout-context-menu scout-db-context-menu" role="menu" style="display:none">
+    <button type="button" role="menuitem" id="scoutDbCtxAdd" onclick="ScoutPanel.dbCtxAddVideos()">Add Videos...</button>
+    <button type="button" role="menuitem" id="scoutDbCtxRelink" onclick="ScoutPanel.dbCtxRelink()">Relink Moved Videos...</button>
+    <button type="button" role="menuitem" id="scoutDbCtxUpgrade" onclick="ScoutPanel.dbCtxUpgrade()" style="display:none">Upgrade to v4</button>
+    <div class="scout-ctx-sep"></div>
+    <button type="button" role="menuitem" onclick="ScoutPanel.dbCtxRename()">Rename...</button>
+    <button type="button" role="menuitem" id="scoutDbCtxReveal" onclick="ScoutPanel.dbCtxReveal()">Reveal in Finder / Explorer</button>
+    <div class="scout-ctx-sep"></div>
+    <button type="button" role="menuitem" onclick="ScoutPanel.dbCtxRemoveFromList()">Remove from List</button>
+    <button type="button" role="menuitem" class="scout-ctx-danger" onclick="ScoutPanel.dbCtxDeleteFromDisk()">Delete from Disk...</button>
   </div>
 </div>

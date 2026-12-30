@@ -1242,3 +1242,58 @@ body.compact-mode .history-item {
 .sys-interpreter-pill:empty {
   display: none;
 }
+
+#page-settings .settings-row-feature {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+#page-settings .settings-row-feature .settings-label-stack {
+  flex: 1 1 130px;
+  min-width: 0;
+  margin-right: 0;
+}
+
+#page-settings .settings-row-feature .settings-control {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+@media (max-width: 320px) {
+  #page-settings .settings-row-feature {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #page-settings .settings-row-feature .settings-label-stack {
+    flex: 0 0 auto;
+    margin-bottom: 0;
+  }
+  #page-settings .settings-row-feature .settings-control {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+}
+
+#page-settings .settings-sublabel-warn {
+  color: #fbbf24;
+  margin-top: 4px;
+}
+
+#page-settings .settings-row-scout-toggle .settings-label-stack {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-right: 10px;
+}
+
+#page-settings .settings-row-scout-toggle .settings-label {
+  white-space: normal;
+  line-height: 1.3;
+  margin-right: 0;
+}
+
+#page-settings .settings-row-scout-toggle .settings-control {
+  flex: 0 0 auto;
+  width: auto;
+  justify-content: flex-end;
+}
