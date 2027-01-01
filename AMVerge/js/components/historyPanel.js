@@ -270,9 +270,30 @@
       };
     },
 
+    _bindListActions: function (container) {
+      if (!container || container._amvHistoryClickBound) return;
+      container._amvHistoryClickBound = true;
+      var s = this;
+      container.addEventListener('click', function (e) {
+        var el = e && e.target;
+        while (el && el !== container) {
+          if (el.getAttribute && el.getAttribute('data-action')) break;
+          el = el.parentNode;
+        }
+        if (!el || el === container || !el.getAttribute) return;
+        var action = el.getAttribute('data-action');
+        if (action === 'open') {
+          s.loadItem(el.getAttribute('data-manifest-path') || '', el.getAttribute('data-output-dir') || '');
+        } else if (action === 'delete') {
+          s.promptDeleteRun(el.getAttribute('data-id') || '', el.getAttribute('data-output-dir') || '');
+        }
+      });
+    },
+
     render: function () {
       var container = document.getElementById('historyList');
       if (!container) return;
+      this._bindListActions(container);
       this._runs = window.StorageManager.loadHistory();
 
       var allItems = this._appEpisodes.concat(this._runs);
@@ -293,10 +314,17 @@
         var item = allItems[i];
         var date = new Date(item.date);
         var dateStr = date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        var videoName = item.videoPath.split('\\').pop().split('/').pop() || item.videoPath;
+        var rawVideoPath = String(item.videoPath || '');
+        var videoName = rawVideoPath.split('\\').pop().split('/').pop() || rawVideoPath;
         var methodLabel = item.method === 'keyframe_detection' || item.method === 'keyframe' ? 'Keyframe' : 'AI TransNetV2';
+        var methodClass = String(item.method || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        var sceneCount = Number(item.sceneCount);
+        if (isNaN(sceneCount)) sceneCount = 0;
+        var escId = this._escHtml(item.id || '');
+        var escManifest = this._escHtml(item.manifestPath || '');
+        var escOutputDir = this._escHtml(item.outputDir || '');
 
-        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + item.id + '">';
+        html += '<div class="history-item' + (item.isAppEpisode ? ' app-synced' : '') + '" data-id="' + escId + '">';
         html += '<div class="history-item-source">';
         if (item.isAppEpisode) {
           html += '<span class="badge badge-accent">AMVerge App</span>';
@@ -306,15 +334,15 @@
         html += '<div class="history-item-name">';
         html += this._escHtml(videoName) + '</div>';
         html += '<div class="history-item-meta">';
-        html += '<span>' + item.sceneCount + ' scenes</span>';
-        html += '<span class="method-badge ' + item.method + '">' + methodLabel + '</span>';
-        html += '<span>' + dateStr + '</span>';
+        html += '<span>' + sceneCount + ' scenes</span>';
+        html += '<span class="method-badge ' + methodClass + '">' + methodLabel + '</span>';
+        html += '<span>' + this._escHtml(dateStr) + '</span>';
         html += '</div>';
         html += '</div>';
         html += '<div class="history-item-actions">';
-        html += '<button class="button button-small button-accent" onclick="HistoryPanel.loadItem(\'' + (item.manifestPath ? item.manifestPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'") : '') + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder"/></svg><span> Open</span></button>';
+        html += '<button class="button button-small button-accent" type="button" data-action="open" data-manifest-path="' + escManifest + '" data-output-dir="' + escOutputDir + '" title="Open in AE Extension"><svg class="icon"><use href="#icon-folder"/></svg><span> Open</span></button>';
         if (!item.isAppEpisode) {
-          html += '<button class="button button-small button-danger" onclick="HistoryPanel.promptDeleteRun(\'' + item.id + '\', \'' + item.outputDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
+          html += '<button class="button button-small button-danger" type="button" data-action="delete" data-id="' + escId + '" data-output-dir="' + escOutputDir + '" title="Delete"><svg class="icon"><use href="#icon-trash"/></svg></button>';
         }
         html += '</div>';
         html += '</div>';
@@ -676,7 +704,12 @@
     },
 
     _escHtml: function (s) {
-      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(s === undefined || s === null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
   };
 

@@ -20,6 +20,10 @@
   var NELUX_PIN_GPU_DECODE = 'nelux==0.21.*';
   var TORCH_FAMILY = ['torch', 'torchvision'];
 
+  function psQuote(val) {
+    return "'" + String(val || '').replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&') + "'";
+  }
+
   var AmvergeRuntime = {
     _activeProc: null,
     _cancelled: false,
@@ -31,7 +35,9 @@
 
       var triple = process.platform === 'win32'
         ? 'x86_64-pc-windows-msvc'
-        : (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin');
+        : (process.platform === 'darwin'
+          ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+          : (process.arch === 'arm64' ? 'aarch64-unknown-linux-gnu' : 'x86_64-unknown-linux-gnu'));
       var exe = process.platform === 'win32' ? 'uv.exe' : 'uv';
 
       // inside the .zxp, staged by `npm run fetch:uv`
@@ -63,7 +69,8 @@
       if (process.platform === 'darwin') {
         return path.join(home, 'Library', 'Application Support', 'AMVerge', 'runtime');
       }
-      return path.join(home, '.local', 'share', 'AMVerge', 'runtime');
+      var xdgData = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share');
+      return path.join(xdgData, 'AMVerge', 'runtime');
     },
 
     /** the runtime in use: an existing one wherever it is, else the shared one.
@@ -373,7 +380,7 @@
           'def progress(pct, msg): print(f"PROGRESS|{pct}|{msg}", file=sys.stderr, flush=True)',
           'result = ensure_ffmpeg(progress)',
           'print("OK" if result else "FAILED")'
-        ].join('; ');
+        ].join('\n');
 
         this._run(python, ['-c', code], fs.getAppProcessEnv(), function (text) {
           if (text.indexOf('PROGRESS|') === 0) {
@@ -419,16 +426,16 @@
 
       var ffmpegDir = fs.getPortableFfmpegDir();
       var zipPath = fs.path.join(ffmpegDir, 'ffmpeg-temp.zip');
-      var url = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
+      var url = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-8.1.zip';
 
       fs.createFolder(ffmpegDir);
 
-      // Use PowerShell to download
       var psScript = [
-        '$ProgressPreference = "SilentlyContinue"',
+        "$ErrorActionPreference = 'Stop'",
+        "$ProgressPreference = 'SilentlyContinue'",
         'try {',
-        '  Invoke-WebRequest -Uri "' + url + '" -OutFile "' + zipPath.replace(/\\/g, '\\\\') + '" -UseBasicParsing',
-        '  Write-Host "DOWNLOAD_OK"',
+        '  Invoke-WebRequest -Uri ' + psQuote(url) + ' -OutFile ' + psQuote(zipPath) + ' -UseBasicParsing',
+        "  Write-Host 'DOWNLOAD_OK'",
         '} catch {',
         '  Write-Host "DOWNLOAD_FAILED: $_"',
         '  exit 1',
@@ -445,24 +452,23 @@
           return;
         }
 
-        // Extract zip
         stage('Extracting FFmpeg...');
         line('Extracting archive...');
 
         var extractScript = [
+          "$ErrorActionPreference = 'Stop'",
           'try {',
-          '  Expand-Archive -Path "' + zipPath.replace(/\\/g, '\\\\') + '" -DestinationPath "' + ffmpegDir.replace(/\\/g, '\\\\') + '" -Force',
-          '  Remove-Item "' + zipPath.replace(/\\/g, '\\\\') + '" -Force',
-          '  # Move bin folder up if nested',
-          '  $nested = Get-ChildItem -Path "' + ffmpegDir.replace(/\\/g, '\\\\') + '" -Directory | Where-Object { Test-Path (Join-Path $_.FullName "bin\\ffmpeg.exe") } | Select-Object -First 1',
+          '  Expand-Archive -LiteralPath ' + psQuote(zipPath) + ' -DestinationPath ' + psQuote(ffmpegDir) + ' -Force',
+          '  Remove-Item -LiteralPath ' + psQuote(zipPath) + ' -Force',
+          "  $nested = Get-ChildItem -LiteralPath " + psQuote(ffmpegDir) + " -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\\ffmpeg.exe') } | Select-Object -First 1",
           '  if ($nested) {',
-          '    $src = Join-Path $nested.FullName "bin"',
-          '    $dst = Join-Path "' + ffmpegDir.replace(/\\/g, '\\\\') + '" "bin"',
-          '    if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }',
-          '    Move-Item $src $dst',
-          '    Remove-Item $nested.FullName -Recurse -Force -ErrorAction SilentlyContinue',
+          "    $src = Join-Path $nested.FullName 'bin'",
+          "    $dst = Join-Path " + psQuote(ffmpegDir) + " 'bin'",
+          '    if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }',
+          '    Move-Item -LiteralPath $src -Destination $dst',
+          '    Remove-Item -LiteralPath $nested.FullName -Recurse -Force -ErrorAction SilentlyContinue',
           '  }',
-          '  Write-Host "EXTRACT_OK"',
+          "  Write-Host 'EXTRACT_OK'",
           '} catch {',
           '  Write-Host "EXTRACT_FAILED: $_"',
           '  exit 1',
