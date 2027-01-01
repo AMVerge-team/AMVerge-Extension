@@ -16,9 +16,9 @@
       var fs = window.FileSystem;
       if (fs && typeof fs.getAppAiCli === 'function') {
         var aiCli = fs.getAppAiCli();
-        if (aiCli) return { command: aiCli, argsPrefix: [] };
+        if (aiCli) return { command: aiCli, prefix: [] };
       }
-      return { command: 'amverge', argsPrefix: [] };
+      return { command: 'amverge', prefix: [] };
     },
 
     /** Check whether the optional Python pack for `depth` or `upscale` is installed in the active runtime. */
@@ -41,13 +41,17 @@
     _checkPackOnDisk: function (kind) {
       var rt = window.AmvergeRuntime;
       var fs = window.FileSystem;
-      if (!rt || !fs || !fs.path) return false;
-      var py = rt.pythonIn(rt.runtimeDir());
-      if (!py || !fs.fileExists(py)) return false;
-
+      if (!fs || !fs.path) return false;
       var modules = kind === 'upscale'
         ? ['torch', 'cv2', 'spandrel']
         : ['torch', 'torchvision', 'cv2'];
+      var customPy = window.App && window.App.settings && window.App.settings.pythonPath;
+      if (customPy && fs.fileExists(customPy) && this._modulesPresent(customPy, modules)) {
+        return true;
+      }
+      if (!rt) return false;
+      var py = rt.pythonIn(rt.runtimeDir());
+      if (!py || !fs.fileExists(py)) return false;
       return this._modulesPresent(py, modules);
     },
 
@@ -166,7 +170,8 @@
       }
 
       var cli = this._resolveCli();
-      var fullArgs = (cli.argsPrefix || []).concat(subArgs);
+      var cliPrefix = cli.prefix || cli.argsPrefix || [];
+      var fullArgs = cliPrefix.concat(subArgs);
       var s = this;
       this._cancelling = false;
 
@@ -202,6 +207,11 @@
           if (callbacks.onProgress) {
             callbacks.onProgress(isNaN(pct) ? 0 : Math.max(0, Math.min(100, pct)), msg);
           }
+          return;
+        }
+
+        if (line.indexOf('ERROR|') === 0) {
+          lastError = line.slice('ERROR|'.length).trim() || lastError;
           return;
         }
 
@@ -277,7 +287,8 @@
       var fs = window.FileSystem;
       if (!fs || !fs.childProcess) return cb(null);
       var cli = this._resolveCli();
-      var args = (cli.argsPrefix || []).concat(['models', '--json']);
+      var cliPrefix = cli.prefix || cli.argsPrefix || [];
+      var args = cliPrefix.concat(['models', '--json']);
       var out = '';
       try {
         var proc = fs.childProcess.spawn(cli.command, args, {

@@ -1316,12 +1316,154 @@ function testPremiereSelection() {
   assert.strictEqual(parsed.layerName, 'Sukuna.mp4');
 }
 
+function testResolveHostToolsPanelGuards() {
+  const context = makeContext();
+  const evalCalls = [];
+  let depthRunSource = null;
+  const props = {};
+  context.document.documentElement = {
+    attrs: {},
+    style: {
+      setProperty(k, v) { props[k] = v; },
+      removeProperty(k) { delete props[k]; }
+    },
+    setAttribute(k, v) { this.attrs[k] = v; }
+  };
+  context.window.__adobe_cep__ = {
+    getHostEnvironment: () => JSON.stringify({ appId: 'RESOLVE', appName: 'DaVinci Resolve' }),
+    evalScript(script, cb) {
+      evalCalls.push(script);
+      if (cb) cb('{"ok":false,"message":"Unsupported host call"}');
+    }
+  };
+  context.window.FileSystem = {
+    path,
+    fileExists: () => true,
+    createFolder() {},
+    getHomeDir: () => os.tmpdir(),
+    getFileName: (p) => path.basename(p)
+  };
+  context.window.AiToolsHandler = {
+    checkPackInstalled: () => true,
+    invalidatePackCache() {},
+    uniqueOutputPath: () => 'D:\\Videos\\ClipA_depth.mp4',
+    runDepthMap(src, out, _opts, cbs) {
+      depthRunSource = src;
+      if (cbs && cbs.onComplete) cbs.onComplete(out);
+    }
+  };
+  context.window.showToast = () => {};
+  context.window.addEventListener = (event, done) => {
+    if (event === 'DOMContentLoaded') done();
+  };
+  load(context, 'AMVerge/js/main.js', (source) => source.replace('App.init();', ''));
+  load(context, 'AMVerge/js/components/toolsPanel.js');
+
+  assert.strictEqual(context.window.App.isResolveHost(), true);
+  assert.strictEqual(context.window.App.isPremiereHost(), false);
+  assert.strictEqual(context.window.App.getHostDisplayName(), 'DaVinci Resolve');
+  assert.strictEqual(context.window.App.getHostShortName(), 'Resolve');
+
+  const tools = context.window.ToolsPanel;
+  tools.onLayerSelectionChanged({
+    ok: true,
+    filePath: 'D:\\Videos\\ClipA.mp4',
+    layerIndex: 1,
+    layerName: 'ClipA.mp4'
+  });
+  assert.strictEqual(context.document.getElementById('toolsInputPath').value, 'ClipA.mp4');
+  assert.strictEqual(tools._shouldRenderFromAe(), false);
+  tools.run();
+  assert.strictEqual(evalCalls.length, 0);
+  assert.strictEqual(depthRunSource, 'D:\\Videos\\ClipA.mp4');
+
+  context.window.__adobe_cep__.getHostEnvironment = () => JSON.stringify({ appId: 'AEFT', appName: 'After Effects' });
+  assert.strictEqual(context.window.App.isResolveHost(), false);
+  tools.onLayerSelectionChanged({
+    ok: true,
+    filePath: 'D:\\Videos\\ClipB.mp4',
+    layerIndex: 2,
+    layerName: 'ClipB.mp4'
+  });
+  assert.strictEqual(context.document.getElementById('toolsInputPath').value, 'Layer #2 (ClipB.mp4)');
+  assert.strictEqual(tools._shouldRenderFromAe(), true);
+}
+
+function testAccentContrastAndCepFallbacks() {
+  const context = makeContext();
+  const inlineProps = {};
+  context.document.documentElement = {
+    style: {
+      setProperty(k, v) { inlineProps[k] = v; },
+      removeProperty(k) { delete inlineProps[k]; }
+    }
+  };
+  context.window.addEventListener = (event, done) => {
+    if (event === 'DOMContentLoaded') done();
+  };
+  load(context, 'AMVerge/js/main.js', (source) => source.replace('App.init();', ''));
+  const app = context.window.App;
+
+  app.applyAccentColor('#22c55e', '#001a00');
+  assert.strictEqual(inlineProps['--accent-contrast'], '#0b0f0d');
+  assert.strictEqual(inlineProps['--bg-accent'], '#001a00');
+
+  app.applyAccentColor('#1d4ed8', '#001028');
+  assert.strictEqual(inlineProps['--accent-contrast'], '#ffffff');
+  assert.strictEqual(inlineProps['--bg-accent'], '#001028');
+
+  const baseCss = fs.readFileSync(path.join(ROOT, 'AMVerge/css/base.css'), 'utf8');
+  assert.ok(baseCss.includes('--accent-contrast:'));
+  assert.strictEqual(baseCss.includes('html[data-theme="light"]'), false);
+
+  for (const rel of ['AMVerge/css/console.css', 'AMVerge/css/history.css', 'AMVerge/css/setup.css']) {
+    const css = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(css.includes('@supports not (inset: 0)'), 'missing @supports fallback in ' + rel);
+    assert.ok(css.includes('> * + *'), 'missing > * + * fallback in ' + rel);
+  }
+  const commonCss = fs.readFileSync(path.join(ROOT, 'AMVerge/css/common.css'), 'utf8');
+  assert.ok(/max-width:\s*100%;\s*max-width:\s*min\(100%,\s*420px\);/.test(commonCss));
+}
+
+function testToolsSetupHideCancelsInFlightProbes() {
+  const context = makeContext();
+  const execCalls = [];
+  const pending = [];
+  context.window.App = { settings: { pythonPath: '' } };
+  context.window.FileSystem = {
+    path,
+    getAppAiPython: () => null,
+    getPortableFfmpeg: () => null,
+    fileExists: () => false,
+    childProcess: {
+      execFile(cmd, args, _opts, cb) {
+        execCalls.push({ cmd, args });
+        pending.push(cb);
+      }
+    }
+  };
+  load(context, 'AMVerge/js/components/toolsSetup.js');
+  const setup = context.window.ToolsSetup;
+  setup._addTimer = (fn) => fn();
+  setup.runCheck();
+  assert.strictEqual(execCalls.length, 1);
+  assert.strictEqual(pending.length, 1);
+
+  setup.hide();
+  pending.shift()(null, 'Python 3.12.8', '');
+  assert.strictEqual(execCalls.length, 1);
+  assert.strictEqual(setup._checkState.python, false);
+}
+
 const tests = [
   testFileSystemDiscovery,
   testWebpManifestSync,
   testSourceRangeImportArguments,
   testExtendScriptTrimming,
   testPremiereSelection,
+  testResolveHostToolsPanelGuards,
+  testAccentContrastAndCepFallbacks,
+  testToolsSetupHideCancelsInFlightProbes,
   testSetupAndRuntime,
   testCliCandidateFallback,
   testDetectProgressIsMonotonic,

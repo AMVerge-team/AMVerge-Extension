@@ -34,7 +34,7 @@
       <div class="settings-row">
         <span class="settings-label">Output Directory</span>
         <div class="settings-control">
-          <input type="text" class="settings-text-input" id="settingsOutputDir" placeholder="~/Downloads/AMVerge" onchange="App.saveSettings()">
+          <input type="text" class="settings-text-input" id="settingsOutputDir" placeholder="Auto (temp folder)" onchange="App.saveSettings()">
           <button class="button button-small" onclick="App.browseOutputDir()"><svg class="icon"><use href="#icon-folder"/></svg></button>
         </div>
       </div>
@@ -114,7 +114,7 @@
         </div>
       </div>
 
-      <div class="settings-row settings-row-inline" id="bgOpacityRow">
+      <div class="settings-row settings-row-inline settings-row-slider" id="bgOpacityRow">
         <span class="settings-label">Background Opacity</span>
         <div class="settings-control" style="display:flex;align-items:center">
           <input type="range" class="settings-range" id="settingsBgOpacity" min="0" max="1" step="0.05" value="1" oninput="App.onBgOpacityChange(this.value)">
@@ -122,7 +122,7 @@
         </div>
       </div>
 
-      <div class="settings-row settings-row-inline" id="bgBlurRow">
+      <div class="settings-row settings-row-inline settings-row-slider" id="bgBlurRow">
         <span class="settings-label">Background Blur</span>
         <div class="settings-control" style="display:flex;align-items:center">
           <input type="range" class="settings-range" id="settingsBgBlur" min="0" max="60" step="2" value="0" oninput="App.onBgBlurChange(this.value)">
@@ -130,7 +130,7 @@
         </div>
       </div>
 
-      <div class="settings-row settings-row-inline">
+      <div class="settings-row settings-row-inline settings-row-slider" id="previewSpeedRow">
         <span class="settings-label">Grid Preview Speed</span>
         <div class="settings-control" style="display:flex;align-items:center">
           <input type="range" class="settings-range" id="settingsPreviewSpeed" min="0.5" max="2.5" step="0.1" value="1" oninput="App.onPreviewSpeedChange(this.value)">
@@ -197,8 +197,8 @@
         </div>
       </div>
       <p class="sys-interpreter" id="sysInterpreter"></p>
-      <div style="margin-top:8px;display:flex;flex-wrap:wrap">
-        <button class="button" style="margin-right:6px" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg><span>Run Diagnostics</span></button>
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+        <button class="button" onclick="App.runDoctor()"><svg class="icon"><use href="#icon-tools"/></svg><span>Run Diagnostics</span></button>
         <button class="button button-danger" onclick="App.confirmFactoryReset()"><svg class="icon"><use href="#icon-trash"/></svg><span>Reset to Setup</span></button>
       </div>
     </div>

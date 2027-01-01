@@ -87,12 +87,30 @@
       return false;
     },
 
+    isResolveHost: function () {
+      try {
+        if (window.csInterface && window.csInterface.getHostEnvironment) {
+          var env = window.csInterface.getHostEnvironment();
+          if (env && env.appId === 'RESOLVE') return true;
+        }
+        if (window.__adobe_cep__ && window.__adobe_cep__.getHostEnvironment) {
+          var raw = JSON.parse(window.__adobe_cep__.getHostEnvironment() || '{}');
+          if (raw && raw.appId === 'RESOLVE') return true;
+        }
+      } catch (e) {}
+      return false;
+    },
+
     getHostDisplayName: function () {
-      return this.isPremiereHost() ? 'Premiere Pro' : 'After Effects';
+      if (this.isPremiereHost()) return 'Premiere Pro';
+      if (this.isResolveHost()) return 'DaVinci Resolve';
+      return 'After Effects';
     },
 
     getHostShortName: function () {
-      return this.isPremiereHost() ? 'Pr' : 'AE';
+      if (this.isPremiereHost()) return 'Pr';
+      if (this.isResolveHost()) return 'Resolve';
+      return 'AE';
     },
 
     applyHostBranding: function () {
@@ -112,7 +130,7 @@
       }
       var importBtn = document.getElementById('importToAeBtn');
       if (importBtn) {
-        importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> Import Selected to Pr';
+        importBtn.innerHTML = '<svg class="icon"><use href="#icon-import"/></svg> <span>Import Selected to Pr</span>';
       }
     },
 
@@ -396,13 +414,13 @@
       var btn = document.getElementById('detectActiveLayerBtn');
       var label = document.getElementById('detectLayerLabel');
       var layer = this._selectedLayerInfo;
-      var isPpro = this.isPremiereHost();
-      var itemWord = isPpro ? 'Clip' : 'Layer';
-      var itemWordLower = isPpro ? 'clip' : 'layer';
+      var isClipHost = this.isPremiereHost() || this.isResolveHost();
+      var itemWord = isClipHost ? 'Clip' : 'Layer';
+      var itemWordLower = isClipHost ? 'clip' : 'layer';
       // a timeline layer only: host.jsx also reports project-panel or viewer footage, which carries no layer index
       var ready = Boolean(layer && layer.ok && layer.filePath && layer.layerIndex);
       var name = ready ? (layer.layerName || layer.name || 'Footage') : '';
-      var number = ready ? (isPpro ? ': ' + name : ' #' + layer.layerIndex) : '';
+      var number = ready ? (isClipHost ? ': ' + name : ' #' + layer.layerIndex) : '';
 
       if (btn) {
         btn.disabled = !ready;
@@ -419,7 +437,7 @@
         this.runDetection(layer.filePath);
       } else {
         var hostName = this.getHostDisplayName();
-        var itemWordLower = this.isPremiereHost() ? 'clip' : 'layer';
+        var itemWordLower = (this.isPremiereHost() || this.isResolveHost()) ? 'clip' : 'layer';
         window.showToast('Select a video ' + itemWordLower + ' in ' + hostName + ' first', 'warn');
       }
     },
@@ -440,7 +458,7 @@
 
     openHistoryFromCacheModal: function () {
       this.closeCacheFullModal();
-      this.showPage('history');
+      this.switchTab('history');
     },
 
     continuePendingDetection: function () {
@@ -816,14 +834,20 @@
 
         var layerName = s.settings.layerPrefix + (scene.scene_index !== undefined ? scene.scene_index + 1 : i + 1);
 
+        var finiteNum = function (v) {
+          var n = Number(v);
+          return isFinite(n) && n >= 0 ? n : 0;
+        };
         var escapedPath = 'amverge_uri:' + encodeURIComponent(clipPath);
         var escapedName = 'amverge_uri:' + encodeURIComponent(layerName);
         var autoScale = s.settings.autoScale !== false;
         var offset = i > 0;
-        var prevDuration = i > 0 ? (selected[i - 1].end_sec || selected[i - 1].end || 0) - (selected[i - 1].start_sec || selected[i - 1].start || 0) : 0;
-        var sceneStart = scene.source_range ? (scene.start_sec || scene.start || 0) : 0;
-        var sceneDuration = Math.max(0, (scene.end_sec || scene.end || 0) - (scene.start_sec || scene.start || 0));
-        var layerStart = timelineStart;
+        var prevDuration = i > 0
+          ? finiteNum((Number(selected[i - 1].end_sec || selected[i - 1].end || 0)) - (Number(selected[i - 1].start_sec || selected[i - 1].start || 0)))
+          : 0;
+        var sceneStart = scene.source_range ? finiteNum(scene.start_sec !== undefined ? scene.start_sec : scene.start) : 0;
+        var sceneDuration = finiteNum((Number(scene.end_sec !== undefined ? scene.end_sec : scene.end || 0)) - (Number(scene.start_sec !== undefined ? scene.start_sec : scene.start || 0)));
+        var layerStart = finiteNum(timelineStart);
         timelineStart += sceneDuration;
 
         dbg('debug', 'App', 'Importing scene ' + i + ' path=' + clipPath);
@@ -903,6 +927,8 @@
       document.documentElement.style.setProperty('--accent', color);
       var rgb = this._hexToRgb(color);
       document.documentElement.style.setProperty('--accent-rgb', rgb.r + ', ' + rgb.g + ', ' + rgb.b);
+      var relLum = (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+      document.documentElement.style.setProperty('--accent-contrast', relLum >= 0.55 ? '#0b0f0d' : '#ffffff');
       if (this.settings.backgroundGradient) {
         document.documentElement.style.setProperty('--bg-accent', this.settings.backgroundGradient);
       }
@@ -1167,8 +1193,9 @@
 
       var s = this;
       this._themeSyncTimer = setInterval(function () {
+        if (document.hidden) return;
         s.syncThemeFromApp(false);
-      }, 1500);
+      }, 2500);
     },
 
     stopThemeSyncWatcher: function () {
@@ -1339,55 +1366,73 @@
     },
 
     // --- Diagnostics ---
-    /* report on the interpreter detection actually uses.*/
+    _doctorSeq: 0,
+
     runDoctor: function () {
       var s = this;
       if (!window.FileSystem || !window.FileSystem.childProcess) return;
 
+      this._doctorSeq = (this._doctorSeq || 0) + 1;
+      var seq = this._doctorSeq;
       var python = this._resolvePython();
-      var run = function (args, timeout) {
-        var res = window.FileSystem.childProcess.spawnSync(python, args, {
-          encoding: 'utf8',
-          timeout: timeout || 10000,
-          windowsHide: true,
-          env: window.FileSystem.getAppProcessEnv()
-        });
-        if (!res || res.error || res.status !== 0) return null;
-        return ((res.stdout || '') + (res.stderr || '')).trim();
+      var cp = window.FileSystem.childProcess;
+      var env = window.FileSystem.getAppProcessEnv ? window.FileSystem.getAppProcessEnv() : process.env;
+
+      var runAsync = function (args, timeout, cb) {
+        var opts = { encoding: 'utf8', timeout: timeout || 10000, windowsHide: true, env: env };
+        if (typeof cp.execFile === 'function') {
+          cp.execFile(python, args, opts, function (err, stdout, stderr) {
+            if (err) return cb(null);
+            cb((String(stdout || '') + String(stderr || '')).trim());
+          });
+          return;
+        }
+        try {
+          var res = cp.spawnSync(python, args, opts);
+          if (!res || res.error || res.status !== 0) return cb(null);
+          cb(((res.stdout || '') + (res.stderr || '')).trim());
+        } catch (e) {
+          cb(null);
+        }
       };
 
-      var status = {};
+      var status = { interpreter: python };
+      var remaining = 4;
+      var finish = function () {
+        remaining--;
+        if (remaining > 0 || seq !== s._doctorSeq) return;
+        s._gpuDecodeOn = status.gpuDecodeOn;
+        window.SettingsPanel.updateSystemStatus(status);
+      };
 
-      var version = run(['--version'], 5000);
-      status.python = version || 'Not found';
-      status.pythonOk = Boolean(version);
+      runAsync(['--version'], 5000, function (version) {
+        status.python = version || 'Not found';
+        status.pythonOk = Boolean(version);
+        finish();
+      });
 
-      // asked of the package itself: `pip show` needs pip, which the app's
-      // uv-made environment does not have
-      var cliVersion = run(['-c', 'import amverge; print(amverge.__version__)']);
-      status.amverge = cliVersion ? 'v' + cliVersion : 'Not installed';
-      status.amvergeOk = Boolean(cliVersion);
+      runAsync(['-c', 'import amverge; print(amverge.__version__)'], 10000, function (cliVersion) {
+        status.amverge = cliVersion ? 'v' + cliVersion : 'Not installed';
+        status.amvergeOk = Boolean(cliVersion);
+        finish();
+      });
 
-      var torch = run([
+      runAsync([
         '-c',
         'import torch; print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU only")'
-      ], 30000);
-      status.gpu = torch || 'PyTorch not installed';
+      ], 30000, function (torch) {
+        status.gpu = torch || 'PyTorch not installed';
+        finish();
+      });
 
-      // whether NVDEC decode is available here, which is the thing the GPU row
-      // above does not answer on its own
-      var nelux = run([
+      runAsync([
         '-c',
         'from amverge.core.detection.nelux_runtime import nelux_available; print("ready" if nelux_available() else "off")'
-      ], 30000);
-      // remembered so the settings button can offer the opposite action
-      this._gpuDecodeOn = nelux === 'ready';
-      status.gpuDecodeOn = this._gpuDecodeOn;
-      status.gpuDecode = nelux === 'ready' ? 'NVDEC enabled' : 'Off';
-
-      status.interpreter = python;
-
-      window.SettingsPanel.updateSystemStatus(status);
+      ], 30000, function (nelux) {
+        status.gpuDecodeOn = nelux === 'ready';
+        status.gpuDecode = nelux === 'ready' ? 'NVDEC enabled' : 'Off';
+        finish();
+      });
     },
 
     /** install NVDEC decode into the shared runtime.
@@ -1407,6 +1452,8 @@
           lede: 'Turn GPU decode off?',
           note: 'Removes Nelux. Nothing is downloaded and no other AI feature ' +
                 'is affected; scene detection falls back to FFmpeg decoding.',
+          downloadSize: 'None',
+          actionLabel: 'Turn Off',
           job: { extras: ['ml'], gpu: true, gpuDecode: false },
           onFinished: function () { s.runDoctor(); }
         });
@@ -1415,8 +1462,11 @@
 
       window.AiInstallModal.openRuntimeJob({
         title: 'GPU decode',
+        lede: 'Enable GPU decode?',
         note: 'Decodes video on the GPU for AI scene detection. Needs an NVIDIA ' +
               'GPU from the RTX 20 series or newer, and downloads PyTorch (~3 GB).',
+        downloadSize: '~3 GB (includes PyTorch)',
+        actionLabel: 'Enable',
         job: { extras: ['ml'], gpu: true, gpuDecode: true },
         onFinished: function () { s.runDoctor(); }
       });
@@ -1461,6 +1511,7 @@
 
     executeFactoryReset: function () {
       this.closeResetConfirmModal();
+      this.stopThemeSyncWatcher();
 
       // Clear all extension local storage
       window.StorageManager.removeItem('setup_complete');
@@ -1487,12 +1538,14 @@
         gridPreviewSpeed: 1.0,
         showClipTimestamps: true,
         syncThemeWithApp: false,
+        maxCacheGB: 20,
         theme: 'dark'
       };
 
       this.applyAccentColor(this.settings.accentColor, this.settings.backgroundGradient);
       this.applyBackgroundMedia();
       this.applyTimestampVisibility(true);
+      if (window.SettingsPanel) window.SettingsPanel.populate(this.settings);
 
       document.getElementById('app').style.display = 'none';
       if (window.ToolsSetup) {

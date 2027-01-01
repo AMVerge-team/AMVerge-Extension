@@ -23,12 +23,25 @@
     init: function () {
       var head = document.getElementById('cutCardHead');
       if (head) head.addEventListener('mousedown', this._startDrag.bind(this));
+      window.addEventListener('resize', this._clampPosition.bind(this));
 
       var remembered = false;
       try {
         remembered = localStorage.getItem('amverge_cutCardMinimized') === '1';
       } catch (e) {}
       this.setMinimized(remembered);
+    },
+
+    _clampPosition: function () {
+      var card = document.getElementById('cutProgressCard');
+      if (!card || card.style.display === 'none' || !card.style.left || card.style.left === 'auto') return;
+      var rect = card.getBoundingClientRect();
+      var maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+      var maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+      var x = Math.min(maxLeft, Math.max(8, parseFloat(card.style.left) || 8));
+      var y = Math.min(maxTop, Math.max(8, parseFloat(card.style.top) || 8));
+      card.style.left = x + 'px';
+      card.style.top = y + 'px';
     },
 
     /** allow the card to appear again, for a new run */
@@ -182,10 +195,10 @@
 
       var onMove = function (moveEvent) {
         // clamped to the window, so the card cannot be dropped out of reach
-        var x = Math.min(window.innerWidth - rect.width - 8,
-                         Math.max(8, moveEvent.clientX - offsetX));
-        var y = Math.min(window.innerHeight - rect.height - 8,
-                         Math.max(8, moveEvent.clientY - offsetY));
+        var maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+        var maxTop = Math.max(8, window.innerHeight - rect.height - 8);
+        var x = Math.min(maxLeft, Math.max(8, moveEvent.clientX - offsetX));
+        var y = Math.min(maxTop, Math.max(8, moveEvent.clientY - offsetY));
         card.style.left = x + 'px';
         card.style.top = y + 'px';
         card.style.right = 'auto';
